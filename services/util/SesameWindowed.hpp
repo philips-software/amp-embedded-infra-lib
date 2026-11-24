@@ -57,8 +57,11 @@ namespace services
         template<std::size_t MaxMessageSize, template<std::size_t> class MessageSize>
         static constexpr std::size_t bufferSizeForMessage = MessageSize<sizeof(Operation) + MaxMessageSize>::size;
 
+        static constexpr std::size_t minimumEncodingOverhead = sizeof(Operation) + 2;
+        static constexpr std::size_t receivedMessageHeaderSize = sizeof(uint16_t) + sizeof(uint8_t);
+
         template<std::size_t MaxMessageSize, uint8_t SplitBuffers>
-        static constexpr std::size_t receiveBufferSize = (MaxMessageSize + 2) * SplitBuffers;
+        static constexpr std::size_t receiveBufferSize = (MaxMessageSize + receivedMessageHeaderSize) * SplitBuffers;
 
         template<std::size_t MaxMessageSize, uint8_t SplitBuffers = 2>
         struct WithMaxMessageSize;
@@ -99,7 +102,7 @@ namespace services
         Channel& ChannelFor(SesameChannel channel);
         const Channel& ChannelFor(SesameChannel channel) const;
         uint16_t ReleasedWindow() const;
-        void SaveReceivedMessage(infra::StreamReader& reader, Channel& channelAdministration);
+        void SaveReceivedMessage(infra::StreamReader& reader, std::size_t encodedSize, Channel& channelAdministration);
         void TryForwardReceivedMessage(Channel& channelAdministration, SesameChannel channel);
         void ForwardReceivedMessage(Channel& channelAdministration, SesameChannel channel, uint16_t encodedSize);
         bool HasReceivingChannels() const;
