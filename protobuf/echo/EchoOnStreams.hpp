@@ -46,6 +46,7 @@ namespace services
         virtual void MethodContents(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader);
         virtual void ReleaseDeserializer();
         virtual void ResetReading();
+        bool HasIncompleteMessage() const;
 
     private:
         void TryGrantSend();

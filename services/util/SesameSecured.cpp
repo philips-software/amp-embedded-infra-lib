@@ -50,9 +50,10 @@ namespace services
         , sendBuffer(storage.sendBuffer)
         , initialSendKey(keyMaterial.sendKey)
         , initialSendIv(keyMaterial.sendIv)
-        , receiveBuffer(storage.receiveBuffer)
         , initialReceiveKey(keyMaterial.receiveKey)
         , initialReceiveIv(keyMaterial.receiveIv)
+        , redReceive(storage.redReceiveBuffer)
+        , blueReceive(storage.blueReceiveBuffer)
     {
         SetSendKey(initialSendKey, initialSendIv);
         SetReceiveKey(initialReceiveKey, initialReceiveIv);
@@ -62,16 +63,44 @@ namespace services
         : SesameSecured(storage, encryptors, delegate, ConvertKeyMaterial(keyMaterial))
     {}
 
+    void SesameSecured::ChannelIvs::Set(const IvType& redIv)
+    {
+        red = redIv;
+        blue = redIv;
+        blue.front() ^= 0x80;
+    }
+
+    SesameSecured::IvType& SesameSecured::ChannelIvs::For(SesameChannel channel)
+    {
+        return channel == SesameChannel::blue ? blue : red;
+    }
+
+    SesameSecured::ReceiveChannel::ReceiveChannel(infra::BoundedVector<uint8_t>& buffer)
+        : buffer(buffer)
+        , bufferReader([this]()
+              {
+                  ReleaseReceivedReader();
+              })
+    {}
+
+    void SesameSecured::ReceiveChannel::ReleaseReceivedReader()
+    {
+        // Releasing the reader lets the lower layer forward the next message of this channel into bufferReader.
+        // Move it out first, so that a re-entrant ReceivedMessage() assigns to an empty receivedReader
+        // instead of having its assignment overwritten while this SharedPtr is being reset.
+        auto reader = std::move(receivedReader);
+    }
+
     void SesameSecured::SetSendKey(const KeyType& newSendKey, const IvType& newSendIv)
     {
         sendEncryption.EncryptWithKey(newSendKey);
-        sendIv = newSendIv;
+        sendIvs.Set(newSendIv);
     }
 
     void SesameSecured::SetReceiveKey(const KeyType& newReceiveKey, const IvType& newReceiveIv)
     {
         receiveEncryption.DecryptWithKey(newReceiveKey);
-        receiveIv = newReceiveIv;
+        receiveIvs.Set(newReceiveIv);
     }
 
     void SesameSecured::Initialized()
@@ -108,6 +137,7 @@ namespace services
     void SesameSecured::SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer, SesameChannel channel)
     {
         sendWriter = std::move(writer);
+        sendChannel = channel;
         GetObserver().SendMessageStreamAvailable(sendBufferWriter.Emplace(std::in_place, sendBuffer, requestedSendSize), channel);
     }
 
@@ -125,6 +155,11 @@ namespace services
 
         if (stream.Available() < blockSize)
             return;
+
+        auto& receive = ReceiveChannelFor(channel);
+        auto& receiveBuffer = receive.buffer;
+        auto& receiveIv = receiveIvs.For(channel);
+        really_assert(receive.bufferReader.Allocatable());
 
         const auto encryptedPayloadSize = stream.Available();
         really_assert(encryptedPayloadSize <= receiveBuffer.max_size());
@@ -148,22 +183,20 @@ namespace services
 
         IncreaseIv(receiveIv);
 
-        receivedReader = std::move(reader);
-        Sesame::GetObserver().ReceivedMessage(receiveBufferReader.Emplace(receiveBuffer), channel);
+        receive.receivedReader = std::move(reader);
+        Sesame::GetObserver().ReceivedMessage(receive.bufferReader.Emplace(receiveBuffer), channel);
     }
 
-    void SesameSecured::ReleaseReceivedReader()
+    SesameSecured::ReceiveChannel& SesameSecured::ReceiveChannelFor(SesameChannel channel)
     {
-        // Releasing the reader lets the lower layer forward the next message into receiveBufferReader.
-        // Move it out first, so that a re-entrant ReceivedMessage() assigns to an empty receivedReader
-        // instead of having its assignment overwritten while this SharedPtr is being reset.
-        auto reader = std::move(receivedReader);
+        return channel == SesameChannel::blue ? blueReceive : redReceive;
     }
 
     void SesameSecured::SendMessageStreamReleased()
     {
         if (!sendBuffer.empty())
         {
+            auto& sendIv = sendIvs.For(sendChannel);
             sendBuffer.resize(sendBuffer.size() + blockSize);
             sendEncryption.Encrypt(sendIv, infra::MakeRange(sendBuffer));
 

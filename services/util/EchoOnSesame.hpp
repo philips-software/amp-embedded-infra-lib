@@ -15,6 +15,7 @@ namespace services
         EchoOnSesame(Sesame& subject, services::MethodSerializerFactory& serializerFactory, const EchoErrorPolicy& errorPolicy = echoErrorPolicyAbortOnMessageFormatError);
 
         void Reset() override;
+        void ServiceDone() override;
 
         // Implementation of SesameObserver
         void Initialized() override;
@@ -34,7 +35,11 @@ namespace services
     private:
         std::optional<std::size_t> requestedSize;
         SesameChannel requestedChannel = SesameChannel::red;
+        std::optional<SesameChannel> receivingChannel;
+        infra::SharedPtr<infra::StreamReaderWithRewinding> pendingReader;
+        std::optional<SesameChannel> pendingChannel;
         bool initialized = false;
+        bool resetting = false;
     };
 }
 

@@ -10,6 +10,7 @@
 #include "services/util/test_doubles/SesameMock.hpp"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include <array>
 #include <optional>
 #include <utility>
 
@@ -22,6 +23,39 @@ namespace services
         MOCK_METHOD(bool, Serialize, (infra::SharedPtr<infra::StreamWriter> && writer), (override));
     };
 }
+
+class TestService2Mock
+    : public services::Service
+{
+public:
+    explicit TestService2Mock(services::Echo& echo)
+        : Service(echo)
+    {}
+
+    bool AcceptsService(uint32_t id) const override
+    {
+        return id == serviceId;
+    }
+
+    MOCK_METHOD(void, NoParameter, (), ());
+
+protected:
+    infra::SharedPtr<services::MethodDeserializer> StartMethod(uint32_t serviceId, uint32_t methodId, uint32_t size, const services::EchoErrorPolicy& errorPolicy) override
+    {
+        if (methodId == idNoParameter)
+            return Rpc().SerializerFactory().MakeDeserializer<services::EmptyMessage>(infra::Function<void()>([this]()
+                {
+                    NoParameter();
+                }));
+
+        errorPolicy.MethodNotFound(serviceId, methodId);
+        return Rpc().SerializerFactory().MakeDummyDeserializer(Rpc());
+    }
+
+private:
+    static constexpr uint32_t serviceId = 2;
+    static constexpr uint32_t idNoParameter = 1;
+};
 
 class EchoOnSesameTest
     : public testing::Test
@@ -48,6 +82,7 @@ public:
 
     infra::SharedOptional<testing::StrictMock<services::MethodSerializerMock>> serializer;
     infra::SharedOptional<infra::ByteInputStreamReader> reader;
+    infra::SharedOptional<infra::ByteInputStreamReader> blueReader;
 };
 
 TEST_F(EchoOnSesameTest, invoke_service_proxy_method)
@@ -227,6 +262,45 @@ TEST_F(EchoOnSesameTest, split_service_method_bytes_is_invoked)
     ReceiveMessage(infra::ConstructBin()({ 3, 4 }).Range());
 }
 
+TEST_F(EchoOnSesameTest, split_blue_service_method_bytes_is_invoked)
+{
+    service.SetChannel(services::EchoChannel::blue);
+
+    EXPECT_CALL(service, MethodBytes(testing::_)).WillOnce(testing::Invoke([this](const infra::BoundedVector<uint8_t>& v)
+        {
+            const infra::BoundedVector<uint8_t>::WithMaxSize<4> bytes{ { 1, 2, 3, 4 } };
+            EXPECT_THAT(v, testing::Eq(bytes));
+            service.MethodDone();
+        }));
+    ReceiveMessageOnChannel(infra::ConstructBin()({ 1, (4 << 3) | 2, 6, 10, 4, 1, 2 }).Range(), services::SesameChannel::blue);
+    ReceiveMessageOnChannel(infra::ConstructBin()({ 3, 4 }).Range(), services::SesameChannel::blue);
+}
+
+TEST_F(EchoOnSesameTest, red_message_waits_until_incomplete_blue_message_is_received)
+{
+    service.SetChannel(services::EchoChannel::blue);
+    testing::StrictMock<TestService2Mock> redService{ echo };
+    const std::array<uint8_t, 7> blueFirstPart{ 1, (4 << 3) | 2, 6, 10, 4, 1, 2 };
+    const std::array<uint8_t, 2> blueLastPart{ 3, 4 };
+
+    testing::InSequence sequence;
+    EXPECT_CALL(service, MethodBytes(testing::_)).WillOnce(testing::Invoke([this](const infra::BoundedVector<uint8_t>& v)
+        {
+            const infra::BoundedVector<uint8_t>::WithMaxSize<4> bytes{ { 1, 2, 3, 4 } };
+            EXPECT_THAT(v, testing::Eq(bytes));
+            service.MethodDone();
+        }));
+    EXPECT_CALL(redService, NoParameter()).WillOnce(testing::Invoke([&redService]()
+        {
+            redService.MethodDone();
+        }));
+
+    sesame.GetObserver().ReceivedMessage(blueReader.Emplace(infra::MakeRange(blueFirstPart)), services::SesameChannel::blue);
+    const std::array<uint8_t, 3> redMessage{ 2, 10, 0 };
+    sesame.GetObserver().ReceivedMessage(reader.Emplace(infra::MakeRange(redMessage)), services::SesameChannel::red);
+    sesame.GetObserver().ReceivedMessage(blueReader.Emplace(infra::MakeRange(blueLastPart)), services::SesameChannel::blue);
+}
+
 TEST_F(EchoOnSesameTest, service_method_without_parameter_is_invoked)
 {
     EXPECT_CALL(service, MethodNoParameter()).WillOnce(testing::Invoke([this]()
@@ -299,6 +373,26 @@ TEST_F(EchoOnSesameTest, Reset_releases_reader)
     echo.Reset();
 
     EXPECT_TRUE(reader.Allocatable());
+}
+
+TEST_F(EchoOnSesameTest, Reset_drops_messages_received_during_reset)
+{
+    const std::array<uint8_t, 3> message{ 1, (3 << 3) | 2, 0 };
+    EXPECT_CALL(sesame, ResetReading());
+    EXPECT_CALL(sesame, Reset()).WillOnce(testing::Invoke([this, &message]()
+        {
+            sesame.GetObserver().ReceivedMessage(reader.Emplace(infra::MakeRange(message)), services::SesameChannel::red);
+        }));
+
+    echo.Reset();
+
+    EXPECT_CALL(sesame, ResetReading());
+    sesame.GetObserver().Initialized();
+    EXPECT_CALL(service, MethodNoParameter()).WillOnce(testing::Invoke([this]()
+        {
+            service.MethodDone();
+        }));
+    ReceiveMessageOnChannel(infra::MakeRange(message), services::SesameChannel::red);
 }
 
 TEST_F(EchoOnSesameTest, Reset_forgets_send_requests)

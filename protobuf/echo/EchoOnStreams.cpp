@@ -146,6 +146,11 @@ namespace services
         ReleaseReader();
     }
 
+    bool EchoOnStreams::HasIncompleteMessage() const
+    {
+        return readerPtr != nullptr || limitedReader != std::nullopt || methodDeserializer != nullptr || !receiveBuffer.empty();
+    }
+
     void EchoOnStreams::TryGrantSend()
     {
         if (!skipNextStream && sendingProxy == nullptr && !sendRequesters.empty())

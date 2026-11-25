@@ -1,5 +1,6 @@
 #include "services/util/EchoOnSesame.hpp"
 #include "infra/syntax/ProtoParser.hpp"
+#include "infra/util/ReallyAssert.hpp"
 
 namespace services
 {
@@ -27,7 +28,11 @@ namespace services
 
     void EchoOnSesame::Reset()
     {
+        resetting = true;
         EchoOnStreams::Reset();
+        pendingReader = nullptr;
+        pendingChannel.reset();
+        receivingChannel.reset();
         initialized = false;
         requestedSize.reset();
         requestedChannel = SesameChannel::red;
@@ -38,6 +43,26 @@ namespace services
             });
 
         SesameObserver::Subject().Reset();
+        resetting = false;
+    }
+
+    void EchoOnSesame::ServiceDone()
+    {
+        EchoOnStreams::ServiceDone();
+
+        if (!HasIncompleteMessage())
+        {
+            receivingChannel.reset();
+
+            if (pendingChannel != std::nullopt)
+            {
+                auto reader = std::move(pendingReader);
+                pendingReader = nullptr;
+                auto channel = *pendingChannel;
+                pendingChannel.reset();
+                ReceivedMessage(std::move(reader), channel);
+            }
+        }
     }
 
     void EchoOnSesame::Initialized()
@@ -62,7 +87,18 @@ namespace services
 
     void EchoOnSesame::ReceivedMessage(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, SesameChannel channel)
     {
-        if (ReceiveOnConfiguredChannel(*reader, channel))
+        if (resetting)
+            return;
+
+        if (HasIncompleteMessage() && receivingChannel != channel)
+        {
+            really_assert(pendingReader == nullptr);
+            pendingReader = std::move(reader);
+            pendingChannel = channel;
+            return;
+        }
+
+        if (receivingChannel == channel || ReceiveOnConfiguredChannel(*reader, channel))
             DataReceived(std::move(reader));
     }
 
@@ -96,7 +132,10 @@ namespace services
         reader.Rewind(marker);
 
         if (stream.Failed() || formatErrorPolicy.Failed())
+        {
+            receivingChannel = channel;
             return true;
+        }
 
         Service* configuredService = nullptr;
         static_cast<services::Echo&>(*this).NotifyObservers([serviceId, &configuredService](auto& service)
@@ -110,7 +149,12 @@ namespace services
                 return false;
             });
 
-        auto configuredChannel = configuredService == nullptr ? EchoChannel::red : configuredService->Channel();
-        return configuredChannel == ToEchoChannel(channel);
+        auto configuredChannel = configuredService == nullptr ? ToEchoChannel(channel) : configuredService->Channel();
+        auto onConfiguredChannel = configuredChannel == ToEchoChannel(channel);
+
+        if (onConfiguredChannel)
+            receivingChannel = channel;
+
+        return onConfiguredChannel;
     }
 }
