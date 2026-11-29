@@ -169,13 +169,10 @@ namespace application
 
     void BinaryObject::AddLine(const std::string& line, const std::string& fileName, int lineNumber)
     {
-        if (line[0] != ':')
-            throw UnknownRecordException(fileName, lineNumber);
-
-        LineContents lineContents(line, fileName, lineNumber);
         VerifyNotEndOfFile(fileName, lineNumber);
 
-        switch (lineContents.RecordType())
+        LineContents lineContents(line, fileName, lineNumber);
+        switch (lineContents.recordType)
         {
             case 0:
                 InsertLineContents(lineContents);
@@ -184,10 +181,17 @@ namespace application
                 endOfFile = true;
                 break;
             case 2:
-                linearAddress = static_cast<uint32_t>(lineContents.Data()[0]) << 8 | lineContents.Data()[1];
+                linearAddress = (lineContents.data[0] * 256 + lineContents.data[1]) << 4;
+                break;
+            case 3:
+                // Ignore Start Segment Address because in hex file, the entrypoint of the program is not interesting
                 break;
             case 4:
-                linearAddress = static_cast<uint32_t>(lineContents.Data()[0]) << 24 | static_cast<uint32_t>(lineContents.Data()[1]) << 16;
+                assert(lineContents.data.size() == 2);
+                linearAddress = (lineContents.data[0] * 256 + lineContents.data[1]) << 16;
+                break;
+            case 5:
+                // Ignore Start Linear Address because in hex file, the entrypoint of the program is not interesting
                 break;
             default:
                 throw UnknownRecordException(fileName, lineNumber);
@@ -202,24 +206,24 @@ namespace application
 
     void BinaryObject::InsertLineContents(const LineContents& lineContents)
     {
-        uint32_t address = linearAddress << 16 | lineContents.Address();
-        for (auto byte : lineContents.Data())
-        {
-            memory.Insert(byte, offset + address);
-            ++address;
-        }
+        for (std::size_t i = 0; i != lineContents.data.size(); ++i)
+            memory.Insert(lineContents.data[i], linearAddress + offset + lineContents.address + i);
     }
 
     BinaryObject::LineContents::LineContents(const std::string& line, const std::string& fileName, int lineNumber)
     {
         infra::StdStringInputStream stream(line, infra::softFail);
+
         char colon;
         stream >> colon;
+
         uint8_t size = 0;
         stream >> infra::hex >> infra::Width(2, '0') >> size >> infra::Width(4, '0') >> address >> infra::Width(2, '0') >> recordType;
         uint8_t sum = static_cast<uint8_t>(size + static_cast<uint8_t>(address) + static_cast<uint8_t>(address >> 8) + recordType);
+
         if (stream.Failed())
             throw RecordTooShortException(fileName, lineNumber);
+
         for (std::size_t i = 0; i != size; ++i)
         {
             uint8_t byte = 0;
@@ -227,13 +231,16 @@ namespace application
             sum += byte;
             data.push_back(byte);
         }
+
         uint8_t checksum = 0;
         stream >> infra::hex >> infra::Width(2) >> checksum;
         sum += checksum;
+
         if (stream.Failed())
             throw RecordTooShortException(fileName, lineNumber);
         if (sum != 0)
             throw IncorrectCrcException(fileName, lineNumber);
+
         if (!stream.Empty() && StringHasNonSpaces(std::string_view(line).substr(line.size() - stream.Available())))
             throw RecordTooLongException(fileName, lineNumber);
     }
