@@ -67,7 +67,6 @@ namespace hal
         GpioPinOwner(GpioPinOwner&& other) noexcept(true);
         GpioPinOwner& operator=(GpioPinOwner&& other) noexcept(true);
 
-    protected:
         ~GpioPinOwner();
 
     protected:
