@@ -16,7 +16,7 @@ namespace services
             std::array<uint8_t, Size> result;
             std::size_t size = 0;
             int ret = mbedtls_ecp_point_write_binary(&group, &x, MBEDTLS_ECP_PF_UNCOMPRESSED, &size, result.data(), result.size());
-            really_assert_with_msg(ret == 0, "Writing EC point failed: %d", ret);
+            really_assert_with_msg(ret == 0, "mbedtls_ecp_point_write_binary failed: %d", ret);
             really_assert(size == result.size());
             return result;
         }
@@ -26,7 +26,7 @@ namespace services
         {
             std::array<uint8_t, Size> result;
             int ret = mbedtls_mpi_write_binary(&x, result.data(), result.size());
-            really_assert_with_msg(ret == 0, "Writing MPI failed: %d", ret);
+            really_assert_with_msg(ret == 0, "mbedtls_mpi_write_binary failed: %d", ret);
             return result;
         }
 
@@ -41,13 +41,13 @@ namespace services
     {
         mbedtls_ecp_group_init(&group);
         int ret = mbedtls_ecp_group_load(&group, MBEDTLS_ECP_DP_SECP256R1);
-        really_assert_with_msg(ret == 0, "Loading SECP256R1 group failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_group_load failed: %d", ret);
 
         mbedtls_mpi_init(&privateKey);
         mbedtls_ecp_point_init(&publicKey);
 
         ret = mbedtls_ecdh_gen_public(&group, &privateKey, &publicKey, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "Generating ECDH key pair failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecdh_gen_public failed: %d", ret);
     }
 
     EcSecP256r1DiffieHellmanMbedTls::~EcSecP256r1DiffieHellmanMbedTls()
@@ -69,10 +69,10 @@ namespace services
         mbedtls_ecp_point dhOtherPublicKey;
         mbedtls_ecp_point_init(&dhOtherPublicKey);
         int ret = mbedtls_ecp_point_read_binary(&group, &dhOtherPublicKey, otherPublicKey.begin(), otherPublicKey.size());
-        really_assert_with_msg(ret == 0, "Reading peer public key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_point_read_binary failed: %d", ret);
 
         ret = mbedtls_ecdh_compute_shared(const_cast<mbedtls_ecp_group*>(&group), &z, &dhOtherPublicKey, &privateKey, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "Computing ECDH shared secret failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecdh_compute_shared failed: %d", ret);
 
         auto sharedSecret = ConvertToBytes<32>(z);
 
@@ -87,11 +87,11 @@ namespace services
     {
         mbedtls_ecp_group_init(&group);
         int ret = mbedtls_ecp_group_load(&group, MBEDTLS_ECP_DP_SECP256R1);
-        really_assert_with_msg(ret == 0, "Loading SECP256R1 group failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_group_load failed: %d", ret);
 
         mbedtls_ecdh_init(&context);
         ret = mbedtls_ecdh_setup(&context, group.id);
-        really_assert_with_msg(ret == 0, "Setting up ECDH context failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecdh_setup failed: %d", ret);
 
         mbedtls_mpi_init(&privateKey);
         mbedtls_ecp_point dsaPublicKey;
@@ -100,9 +100,9 @@ namespace services
         mbedtls_pk_context dsaPrivateKeyContext;
         mbedtls_pk_init(&dsaPrivateKeyContext);
         ret = mbedtls_pk_parse_key(&dsaPrivateKeyContext, dsaCertificatePrivateKey.begin(), dsaCertificatePrivateKey.size(), nullptr, 0, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "Parsing DSA private key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_parse_key failed: %d", ret);
         ret = mbedtls_ecp_export(mbedtls_pk_ec(dsaPrivateKeyContext), &group, &privateKey, &dsaPublicKey);
-        really_assert_with_msg(ret == 0, "Exporting DSA private key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_export failed: %d", ret);
         mbedtls_pk_free(&dsaPrivateKeyContext);
         mbedtls_ecp_point_free(&dsaPublicKey);
     }
@@ -127,7 +127,7 @@ namespace services
         mbedtls_mpi_init(&s);
 
         int ret = mbedtls_ecdsa_sign(const_cast<mbedtls_ecp_group*>(&group), &r, &s, &privateKey, hash.data(), hash.size(), &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "ECDSA signing failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecdsa_sign failed: %d", ret);
 
         auto encodedR = ConvertToBytes<32>(r);
         auto encodedS = ConvertToBytes<32>(s);
@@ -143,7 +143,7 @@ namespace services
     {
         mbedtls_ecp_group_init(&group);
         int ret = mbedtls_ecp_group_load(&group, MBEDTLS_ECP_DP_SECP256R1);
-        really_assert_with_msg(ret == 0, "Loading SECP256R1 group failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_group_load failed: %d", ret);
 
         mbedtls_ecp_point_init(&publicKey);
 
@@ -155,9 +155,9 @@ namespace services
         mbedtls_pk_context publicKeyContext;
         mbedtls_pk_init(&publicKeyContext);
         ret = mbedtls_pk_parse_public_key(&publicKeyContext, dsaPublicKey.begin(), dsaPublicKey.size());
-        really_assert_with_msg(ret == 0, "Parsing DSA public key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_parse_public_key failed: %d", ret);
         ret = mbedtls_ecp_export(mbedtls_pk_ec(publicKeyContext), &unusedGroup, &unusedDsaPrivateKey, &publicKey);
-        really_assert_with_msg(ret == 0, "Exporting DSA public key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_export failed: %d", ret);
         mbedtls_pk_free(&publicKeyContext);
 
         mbedtls_mpi_free(&unusedDsaPrivateKey);
@@ -169,13 +169,13 @@ namespace services
         mbedtls_x509_crt rootCertificate;
         mbedtls_x509_crt_init(&rootCertificate);
         int ret = mbedtls_x509_crt_parse(&rootCertificate, rootCaCertificate.begin(), rootCaCertificate.size());
-        really_assert_with_msg(ret == 0, "Parsing root CA certificate failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_x509_crt_parse failed: %d", ret);
         const auto rootKeyType = mbedtls_pk_get_type(&rootCertificate.pk);
         really_assert_with_msg(rootKeyType == MBEDTLS_PK_ECKEY, "Root CA key is not an EC key: %d", static_cast<int>(rootKeyType));
 
         mbedtls_ecp_group_init(&group);
         ret = mbedtls_ecp_group_load(&group, MBEDTLS_ECP_DP_SECP256R1);
-        really_assert_with_msg(ret == 0, "Loading SECP256R1 group failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_group_load failed: %d", ret);
 
         mbedtls_ecp_point_init(&publicKey);
 
@@ -188,7 +188,7 @@ namespace services
         mbedtls_x509_crt_init(&certificate);
 
         ret = mbedtls_x509_crt_parse(&certificate, dsaCertificate.begin(), dsaCertificate.size());
-        really_assert_with_msg(ret == 0, "Parsing DSA certificate failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_x509_crt_parse failed: %d", ret);
         const auto certificateKeyType = mbedtls_pk_get_type(&certificate.pk);
         really_assert_with_msg(certificateKeyType == MBEDTLS_PK_ECKEY, "DSA certificate key is not an EC key: %d", static_cast<int>(certificateKeyType));
 
@@ -201,7 +201,7 @@ namespace services
                 mbedtls_pk_verify(&rootCertificate.pk, signatureMd, hash.data(), mbedtls_md_get_size(mdInfo), certificate.MBEDTLS_PRIVATE(sig).p, certificate.MBEDTLS_PRIVATE(sig).len) == 0;
 
         ret = mbedtls_ecp_export(mbedtls_pk_ec(certificate.pk), &unusedGroup, &unusedDsaPrivateKey, &publicKey);
-        really_assert_with_msg(ret == 0, "Exporting certificate public key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_export failed: %d", ret);
 
         mbedtls_x509_crt_free(&certificate);
 
@@ -232,9 +232,9 @@ namespace services
         mbedtls_mpi_init(&s);
 
         int ret = mbedtls_mpi_read_binary(&r, signatureR.begin(), signatureR.size());
-        really_assert_with_msg(ret == 0, "Reading signature R failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_mpi_read_binary failed: %d", ret);
         ret = mbedtls_mpi_read_binary(&s, signatureS.begin(), signatureS.size());
-        really_assert_with_msg(ret == 0, "Reading signature S failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_mpi_read_binary failed: %d", ret);
 
         bool result = mbedtls_ecdsa_verify(const_cast<mbedtls_ecp_group*>(&group), hash.data(), hash.size(), &publicKey, &r, &s) == 0;
 
@@ -250,9 +250,9 @@ namespace services
         mbedtls_hmac_drbg_init(&context);
 
         int ret = mbedtls_hmac_drbg_seed_buf(&context, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), seed.begin(), seed.size());
-        really_assert_with_msg(ret == 0, "Seeding HMAC DRBG failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_hmac_drbg_seed_buf failed: %d", ret);
         ret = mbedtls_hmac_drbg_random(&context, expandedMaterial.begin(), expandedMaterial.size());
-        really_assert_with_msg(ret == 0, "Generating HMAC DRBG output failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_hmac_drbg_random failed: %d", ret);
 
         mbedtls_hmac_drbg_free(&context);
     }
@@ -282,7 +282,7 @@ namespace services
         really_assert(data.size() >= blockSize);
         const auto payloadSize = data.size() - blockSize;
         int ret = mbedtls_gcm_crypt_and_tag(&context, MBEDTLS_GCM_ENCRYPT, payloadSize, iv.begin(), iv.size(), nullptr, 0, data.begin(), data.begin(), blockSize, data.begin() + payloadSize);
-        really_assert_with_msg(ret == 0, "AES-GCM encryption failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_gcm_crypt_and_tag failed: %d", ret);
     }
 
     bool AesGcmEncryptionMbedTls::Decrypt(infra::ConstByteRange iv, infra::ByteRange data)
@@ -302,18 +302,18 @@ namespace services
     {
         mbedtls_pk_init(&context);
         int ret = mbedtls_pk_setup(&context, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY));
-        really_assert_with_msg(ret == 0, "Setting up PK context failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_setup failed: %d", ret);
         ret = mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(context), &services::MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "Generating EC private key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_ecp_gen_key failed: %d", ret);
     }
 
     EcSecP256r1PrivateKey::EcSecP256r1PrivateKey(infra::ConstByteRange key, hal::SynchronousRandomDataGenerator& randomDataGenerator)
     {
         mbedtls_pk_init(&context);
         int ret = mbedtls_pk_setup(&context, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY));
-        really_assert_with_msg(ret == 0, "Setting up PK context failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_setup failed: %d", ret);
         ret = mbedtls_pk_parse_key(&context, key.begin(), key.size(), nullptr, 0, &services::MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "Parsing EC private key failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_parse_key failed: %d", ret);
     }
 
     EcSecP256r1PrivateKey::~EcSecP256r1PrivateKey()
@@ -325,7 +325,7 @@ namespace services
     {
         infra::BoundedString::WithStorage<228> result(228, '\0');
         int ret = mbedtls_pk_write_key_pem(&context, reinterpret_cast<unsigned char*>(result.data()), result.size());
-        really_assert_with_msg(ret == 0, "Writing private key PEM failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_write_key_pem failed: %d", ret);
         really_assert(result.find('\0') == result.size() - 1);
         return result;
     }
@@ -370,7 +370,7 @@ namespace services
     {
         infra::BoundedString::WithStorage<512> result(512, '\0');
         int ret = mbedtls_x509write_crt_pem(&const_cast<mbedtls_x509write_cert&>(dsaCertificate), reinterpret_cast<unsigned char*>(const_cast<char*>(result.data())), result.size(), &services::MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "Writing certificate PEM failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_x509write_crt_pem failed: %d", ret);
         result.resize(result.find('\0') + 1);
         return result;
     }
@@ -387,10 +387,10 @@ namespace services
     {
         mbedtls_pk_init(&context);
         int ret = mbedtls_pk_setup(&context, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY));
-        really_assert_with_msg(ret == 0, "Setting up PK context failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_setup failed: %d", ret);
         auto key = privateKey.Der();
         ret = mbedtls_pk_parse_key(&context, key.data(), key.size(), nullptr, 0, &services::MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-        really_assert_with_msg(ret == 0, "Parsing private key DER failed: %d", ret);
+        really_assert_with_msg(ret == 0, "mbedtls_pk_parse_key failed: %d", ret);
     }
 
     EcSecP256r1PublicKey::~EcSecP256r1PublicKey()
