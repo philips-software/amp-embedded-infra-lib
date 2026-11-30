@@ -41,7 +41,7 @@ namespace hal
     {
         assert(sectorIndex <= sectors.size());
 
-        uint32_t result = 0;
+        T result = 0;
 
         for (uint32_t index = 0; index != sectorIndex; ++index)
             result += sectors[index].size();
