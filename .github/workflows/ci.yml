@@ -87,7 +87,7 @@ jobs:
         id: cache-winsdk
         with:
           path: /winsdk
-          key: cache-winsdk-10.0.26100-14.43.17.13-v1
+          key: cache-winsdk-10.0.26100-14.43.17.13
       - if: ${{ steps.cache-winsdk.outputs.cache-hit != 'true' }}
         run: xwin --accept-license --sdk-version "10.0.26100" --crt-version "14.43.17.13" splat --preserve-ms-arch-notation --include-debug-libs --copy --output /winsdk
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
