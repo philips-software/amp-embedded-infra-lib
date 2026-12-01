@@ -37,13 +37,6 @@ namespace services
             infra::ConstByteRange rootCaCertificate;
         };
 
-        struct KeyMaterial
-        {
-            infra::ConstByteRange dsaCertificate;
-            infra::ConstByteRange dsaCertificatePrivateKey;
-            infra::ConstByteRange rootCaCertificate;
-        };
-
         struct Crypto
         {
             infra::CreatorBase<EcSecP256r1DiffieHellman, void()>& keyExchange;
