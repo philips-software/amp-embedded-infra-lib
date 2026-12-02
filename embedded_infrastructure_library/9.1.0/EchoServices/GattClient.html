@@ -915,6 +915,10 @@ service GattClientResponse
     // Expected states: connected
     // Triggered by: Remote GATT server sending a notification
     // Description: Notifies that an attribute value has changed on the GATT server.
+    //  Notification delivery is best effort; receiving every notification is not guaranteed.
+    //  If the Echo link is busy, a newly received notification replaces any notification
+    //  still waiting to be sent, even when they have different attribute handles.
+    //  When sending resumes, the most recently received pending notification is sent.
     rpc NotificationReceived(AttributeData) returns (Nothing) { option (method_id) = 12; }
 
     // Expected states: connected
