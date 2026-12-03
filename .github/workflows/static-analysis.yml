@@ -45,7 +45,7 @@ jobs:
           gcovr --sonarqube=coverage.xml \
             --merge-mode-functions=separate \
             --merge-lines \
-            --exclude-lines-by-pattern '.*assert\(.*\);|.*really_assert\(.*\);|.*std::abort\(\);|.*LOG_AND_ABORT.*' \
+            --exclude-lines-by-pattern '.*assert\(.*\);|.*really_assert\(.*\);|.*assert_with_msg\(.*\);|.*std::abort\(\);|.*LOG_AND_ABORT.*' \
             --exclude-unreachable-branches \
             --exclude-throw-branches \
             -j "$(nproc)" \
