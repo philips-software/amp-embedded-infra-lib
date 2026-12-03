@@ -92,7 +92,7 @@ namespace main_
         {
         }
 
-        template<class Crypto, std::size_t MessageSize, uint8_t SplitBuffers = 2>
+        template<class CryptoType, std::size_t MessageSize, uint8_t SplitBuffers = 2>
         struct WithCryptoAndMessageSize;
 
         services::EchoPolicyDiffieHellman policy;
