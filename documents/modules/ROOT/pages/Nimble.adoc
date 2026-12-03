@@ -29,7 +29,7 @@ The classes below are in the namespace `services` and are declared in `services/
 | Implements `services::AuthoritativeBondStorage`: the bonds that are stored in the NimBLE host are the authoritative bonds.
 
 | `TracingGapPeripheralNimble`, `TracingGapCentralNimble`, `TracingGattServerNimble`, `TracingGattClientNimble`
-| Tracing variants. Each derives from the class of the same name without `Tracing` and writes trace lines to a `services::Tracer`.
+| Tracing variants. Each derives from the class of the same name without `Tracing` and writes trace lines to a `services::Tracer`. `TracingGapPeripheralNimble` and `TracingGapCentralNimble` start their lines with `GapPeripheral::` and `GapCentral::` through a `services::TracerWithPrefix`, and trace the GAP events that both roles receive with `TraceGapEvent` from `TracingGapNimble.hpp`.
 |===
 
 == Enabling the adapter

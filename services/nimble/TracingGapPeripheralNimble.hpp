@@ -3,6 +3,7 @@
 
 #include "services/nimble/GapPeripheralNimble.hpp"
 #include "services/tracer/Tracer.hpp"
+#include "services/tracer/TracerWithPrefix.hpp"
 
 namespace services
 {
@@ -27,7 +28,7 @@ namespace services
         void OnBondNameRead(infra::BoundedConstString name) override;
         void OnNumericComparisonConfirmFailed(int errorCode) override;
 
-        services::Tracer& tracer;
+        mutable services::TracerWithPrefix tracer;
     };
 }
 

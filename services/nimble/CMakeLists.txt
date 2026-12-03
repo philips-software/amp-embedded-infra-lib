@@ -44,6 +44,8 @@ if (NOT EMIL_EXTERNAL_NIMBLE_TARGET STREQUAL "")
         LockGuard.hpp
         TracingGapCentralNimble.cpp
         TracingGapCentralNimble.hpp
+        TracingGapNimble.cpp
+        TracingGapNimble.hpp
         TracingGapPeripheralNimble.cpp
         TracingGapPeripheralNimble.hpp
         TracingGattClientNimble.cpp
