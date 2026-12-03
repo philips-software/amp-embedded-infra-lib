@@ -47,6 +47,16 @@ namespace services
             KeyMaterial keyMaterial;
         };
 
+        struct Crypto
+        {
+            infra::CreatorBase<EcSecP256r1DiffieHellman, void()>& keyExchange;
+            EcSecP256r1DsaSigner& signer;
+            infra::CreatorBase<EcSecP256r1DsaVerifier, void(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate)>& verifier;
+            HmacDrbgSha256& keyExpander;
+            AesGcmEncryptors& encryptors;
+            KeyMaterial keyMaterial;
+        };
+
 #ifdef EMIL_USE_MBEDTLS
         struct WithCryptoMbedTls;
 #endif
@@ -81,7 +91,7 @@ namespace services
 
     private:
         SesameSecured& secured;
-        const Crypto& crypto;
+        const Crypto crypto;
 
         infra::Function<void(ServiceProxy& proxy)> onRequest;
 

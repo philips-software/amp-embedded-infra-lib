@@ -83,11 +83,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: winsdk
+        run: echo "path=$(readlink -f /winsdk)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache-winsdk
         with:
-          path: /winsdk
-          key: cache-winsdk-10.0.26100-14.43.17.13
+          path: ${{ steps.winsdk.outputs.path }}
+          key: cache-winsdk-10.0.26100-14.43.17.13-v2
       - if: ${{ steps.cache-winsdk.outputs.cache-hit != 'true' }}
         run: xwin --accept-license --sdk-version "10.0.26100" --crt-version "14.43.17.13" splat --preserve-ms-arch-notation --include-debug-libs --copy --output /winsdk
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
