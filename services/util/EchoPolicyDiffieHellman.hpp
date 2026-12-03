@@ -47,16 +47,6 @@ namespace services
             KeyMaterial keyMaterial;
         };
 
-        struct Crypto
-        {
-            infra::CreatorBase<EcSecP256r1DiffieHellman, void()>& keyExchange;
-            EcSecP256r1DsaSigner& signer;
-            infra::CreatorBase<EcSecP256r1DsaVerifier, void(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate)>& verifier;
-            HmacDrbgSha256& keyExpander;
-            AesGcmEncryptors& encryptors;
-            KeyMaterial keyMaterial;
-        };
-
 #ifdef EMIL_USE_MBEDTLS
         struct WithCryptoMbedTls;
 #endif
