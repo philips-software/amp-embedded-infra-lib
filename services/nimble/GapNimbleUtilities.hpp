@@ -18,27 +18,23 @@
 
 namespace services
 {
+    inline int PairingCompleteStatus(const ble_gap_event& event)
+    {
 #ifdef BLE_GAP_EVENT_PAIRING_COMPLETE
-    inline int PairingCompleteStatus(const ble_gap_event& event)
-    {
         return event.pairing_complete.status;
-    }
-
-    inline uint16_t PairingCompleteConnectionHandle(const ble_gap_event& event)
-    {
-        return event.pairing_complete.conn_handle;
-    }
 #else
-    inline int PairingCompleteStatus(const ble_gap_event& event)
-    {
         return event.enc_change.status;
+#endif
     }
 
     inline uint16_t PairingCompleteConnectionHandle(const ble_gap_event& event)
     {
+#ifdef BLE_GAP_EVENT_PAIRING_COMPLETE
+        return event.pairing_complete.conn_handle;
+#else
         return event.enc_change.conn_handle;
-    }
 #endif
+    }
 
     bool IsMasterConnection(uint16_t handle);
 

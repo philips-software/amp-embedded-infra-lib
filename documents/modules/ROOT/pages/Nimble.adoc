@@ -6,7 +6,7 @@
 
 `services/nimble` implements the BLE interfaces of `services/ble` on top of the NimBLE host stack. It is vendor neutral: its
 sources include only NimBLE, FreeRTOS, standard library and Embedded Infrastructure Library headers. It is intended to be shared
-by platforms that run NimBLE on FreeRTOS, such as the TI CC35xx and the ESP32. What is specific to a platform stays outside of
+by platforms that run NimBLE on FreeRTOS. What is specific to a platform stays outside of
 the library: the build target that provides NimBLE and FreeRTOS, and the bring-up of the NimBLE host.
 
 The classes below are in the namespace `services` and are declared in `services/nimble/<ClassName>.hpp`.
@@ -96,28 +96,7 @@ NimBLE configuration. Every translation unit that includes an adapter header the
 The adapter checks the NimBLE configuration at compile time, in `GapNimble.cpp` and `GapPeripheralNimble.cpp`. A configuration
 that does not satisfy the assertions does not compile.
 
-.Compile-time assertions
-[cols="1,2",options="header"]
-|===
-| Assertion | Required by
-
-| `NIMBLE_BLE_CONNECT`
-| `ble_gap_terminate()` and `ble_gap_update_params()`
-
-| `NIMBLE_BLE_SM`
-| `ble_gap_security_initiate()`, `ble_gap_unpair()` and `ble_gap_unpair_oldest_peer()`
-
-| `MYNEWT_VAL(BLE_WHITELIST)`
-| `ble_gap_wl_set()`
-
-| `MYNEWT_VAL(BLE_SM_SC_ONLY)`
-| Enforcing Secure Connections.
-
-| `NIMBLE_BLE_ADVERTISE` and not `MYNEWT_VAL(BLE_EXT_ADV)`
-| `ble_gap_adv_start()`, `ble_gap_adv_stop()`, `ble_gap_adv_set_data()` and `ble_gap_adv_rsp_set_data()`
-|===
-
-Two more values are taken from the NimBLE configuration. `GapNimble::maxDeviceNameLength` is
+Two values are taken from the NimBLE configuration. `GapNimble::maxDeviceNameLength` is
 `MYNEWT_VAL(BLE_SVC_GAP_DEVICE_NAME_MAX_LENGTH)`. `GapNimble::MaxBondsPerRole` is `MYNEWT_VAL_BLE_STORE_MAX_BONDS / 2 - 1`: each
 GAP role may use half of the bond store, minus one so that NimBLE never has to remove the oldest bond by itself. A bond store
 of 16 bonds gives 7 bonds per role. This is checked at run time: the constructor of `GapNimble` asserts that the maximum number
@@ -219,14 +198,6 @@ taken with `services::LockGuard`, an RAII class that calls `xSemaphoreTake` with
 `xSemaphoreGive` in its destructor. Each mutex guards the state named in the table.
 
 .Mutexes of the adapter
-[cols="1,1,3",options="header"]
-|===
-| Class | Mutex | Guards
-| `GapNimble` | `Context::semaphore` | The peer identity address and a pending repeated pairing.
-| `GapCentralNimble` | `semaphore` | The queue of discovered devices, which the host task fills and an action on the event dispatcher empties.
-| `GattServerNimble` | `semaphore` | The `AttributeStorage`.
-| `GattServerNimble` | `observerSemaphore` | The delivery of received data to the observers of the characteristics.
-|===
 
 The tracing variants write trace lines on the thread that runs the traced code. That includes the host task, for example for the
 GAP events that NimBLE delivers there and for every attribute that a peer writes, so the `services::Tracer` that they are given
