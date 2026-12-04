@@ -1,5 +1,6 @@
 add_subdirectory(tracer)
 add_subdirectory(ble)
+add_subdirectory(nimble)
 add_subdirectory(synchronous_util)
 add_subdirectory(util)
 add_subdirectory(network)
