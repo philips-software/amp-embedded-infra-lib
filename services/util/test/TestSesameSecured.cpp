@@ -42,7 +42,7 @@ public:
 
     void ExpectReceivedMessage(infra::BoundedConstString expected)
     {
-        EXPECT_CALL(upper, ReceivedMessage(testing::_)).WillOnce(testing::Invoke([expected](infra::SharedPtr<infra::StreamReader>&& reader)
+        EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::red)).WillOnce(testing::Invoke([expected](infra::SharedPtr<infra::StreamReader>&& reader, [[maybe_unused]] services::SesameChannel channel)
             {
                 infra::TextInputStream::WithErrorPolicy stream(*reader);
                 EXPECT_EQ(expected.size(), stream.Available());
@@ -55,7 +55,7 @@ public:
 
     void ExpectSendMessageStreamAvailable(infra::BoundedConstString message)
     {
-        EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_)).WillOnce(testing::Invoke([message](infra::SharedPtr<infra::StreamWriter>&& writer)
+        EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_, services::SesameChannel::red)).WillOnce(testing::Invoke([message](infra::SharedPtr<infra::StreamWriter>&& writer, [[maybe_unused]] services::SesameChannel channel)
             {
                 infra::TextOutputStream::WithErrorPolicy stream(*writer);
                 EXPECT_EQ(message.size(), stream.Available());
@@ -66,7 +66,7 @@ public:
     void Send(infra::BoundedConstString message)
     {
         EXPECT_CALL(lower, MaxSendMessageSize()).WillOnce(testing::Return(100));
-        EXPECT_CALL(lower, RequestSendMessage(16 + message.size()));
+        EXPECT_CALL(lower, RequestSendMessage(16 + message.size(), services::SesameChannel::red));
 
         upper.Subject().RequestSendMessage(message.size());
         ExpectSendMessageStreamAvailable(message);
@@ -84,10 +84,10 @@ public:
     void ReleaseSendStreamWithoutPayload(std::size_t requestedSize)
     {
         EXPECT_CALL(lower, MaxSendMessageSize()).WillOnce(testing::Return(100));
-        EXPECT_CALL(lower, RequestSendMessage(16 + requestedSize));
+        EXPECT_CALL(lower, RequestSendMessage(16 + requestedSize, services::SesameChannel::red));
         upper.Subject().RequestSendMessage(requestedSize);
 
-        EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_));
+        EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_, services::SesameChannel::red));
         SendMessageStreamAvailable(sentData);
     }
 
@@ -144,6 +144,104 @@ TEST_F(SesameSecuredTest, same_consecutive_messages_are_encrypted_differently)
     auto second = sentData;
 
     EXPECT_NE(first, second);
+}
+
+namespace
+{
+    std::string ReadAll(infra::StreamReader& reader)
+    {
+        infra::TextInputStream::WithErrorPolicy stream(reader);
+        infra::BoundedString::WithStorage<256> s;
+        s.resize(stream.Available());
+        stream >> s;
+        return std::string(s.begin(), s.end());
+    }
+}
+
+class SesameSecuredChannelTest
+    : public SesameSecuredTest
+{
+public:
+    std::vector<uint8_t> SendOn(infra::BoundedConstString message, services::SesameChannel channel)
+    {
+        std::vector<uint8_t> data;
+        EXPECT_CALL(lower, MaxSendMessageSize()).WillOnce(testing::Return(100));
+        EXPECT_CALL(lower, RequestSendMessage(16 + message.size(), channel));
+        upper.Subject().RequestSendMessage(message.size(), channel);
+
+        EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_, channel)).WillOnce(testing::Invoke([message](infra::SharedPtr<infra::StreamWriter>&& writer, services::SesameChannel)
+            {
+                infra::TextOutputStream::WithErrorPolicy stream(*writer);
+                stream << message;
+            }));
+        lower.GetObserver().SendMessageStreamAvailable(writer.Emplace(data), channel);
+        return data;
+    }
+
+    void ReceiveOn(const std::vector<uint8_t>& data, services::SesameChannel channel, infra::BoundedConstString expected)
+    {
+        EXPECT_CALL(upper, ReceivedMessage(testing::_, channel)).WillOnce(testing::Invoke([expected](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, services::SesameChannel)
+            {
+                EXPECT_EQ(std::string(expected.begin(), expected.end()), ReadAll(*reader));
+            }));
+        lower.GetObserver().ReceivedMessage(reader.Emplace(data), channel);
+    }
+};
+
+TEST_F(SesameSecuredChannelTest, same_message_on_red_and_blue_is_encrypted_differently)
+{
+    auto red = SendOn("abcd", services::SesameChannel::red);
+    auto blue = SendOn("abcd", services::SesameChannel::blue);
+
+    EXPECT_NE(red, blue);
+}
+
+TEST_F(SesameSecuredChannelTest, messages_of_different_channels_are_decrypted_when_received_out_of_order)
+{
+    auto red1 = SendOn("abcd", services::SesameChannel::red);
+    auto blue1 = SendOn("efgh", services::SesameChannel::blue);
+    auto red2 = SendOn("ijkl", services::SesameChannel::red);
+    auto blue2 = SendOn("mnop", services::SesameChannel::blue);
+
+    ReceiveOn(red1, services::SesameChannel::red, "abcd");
+    ReceiveOn(red2, services::SesameChannel::red, "ijkl");
+    ReceiveOn(blue1, services::SesameChannel::blue, "efgh");
+    ReceiveOn(blue2, services::SesameChannel::blue, "mnop");
+}
+
+TEST_F(SesameSecuredChannelTest, red_and_blue_reader_can_be_held_at_the_same_time)
+{
+    auto red = SendOn("abcd", services::SesameChannel::red);
+    auto blue = SendOn("efgh", services::SesameChannel::blue);
+
+    infra::SharedOptional<infra::StdVectorInputStreamReader> redLowerReader;
+    infra::SharedOptional<infra::StdVectorInputStreamReader> blueLowerReader;
+    infra::SharedPtr<infra::StreamReaderWithRewinding> redReader;
+    infra::SharedPtr<infra::StreamReaderWithRewinding> blueReader;
+
+    EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::red)).WillOnce(testing::Invoke([&redReader](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, services::SesameChannel)
+        {
+            redReader = std::move(reader);
+        }));
+    lower.GetObserver().ReceivedMessage(redLowerReader.Emplace(red), services::SesameChannel::red);
+
+    EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::blue)).WillOnce(testing::Invoke([&blueReader](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, services::SesameChannel)
+        {
+            blueReader = std::move(reader);
+        }));
+    lower.GetObserver().ReceivedMessage(blueLowerReader.Emplace(blue), services::SesameChannel::blue);
+
+    EXPECT_FALSE(redLowerReader.Allocatable());
+    EXPECT_FALSE(blueLowerReader.Allocatable());
+
+    EXPECT_EQ("efgh", ReadAll(*blueReader));
+    blueReader = nullptr;
+    EXPECT_TRUE(blueLowerReader.Allocatable());
+    EXPECT_FALSE(redLowerReader.Allocatable());
+
+    EXPECT_EQ("abcd", ReadAll(*redReader));
+    redReader = nullptr;
+    EXPECT_TRUE(redLowerReader.Allocatable());
 }
 
 TEST_F(SesameSecuredTest, key_change_to_default_key_results_in_same_encryption)
@@ -204,7 +302,7 @@ TEST_F(SesameSecuredTest, damaged_message_does_not_propagate)
 
     sentData[7] = 7;
 
-    EXPECT_CALL(upper, ReceivedMessage(testing::_)).Times(0);
+    EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::red)).Times(0);
     ReceivedMessage(sentData);
 
     Send("efgh");
@@ -230,7 +328,7 @@ TEST_F(SesameSecuredTest, truncated_message_followed_by_init_is_not_reported)
 
     sentData.resize(sentData.size() - 1);
 
-    EXPECT_CALL(upper, ReceivedMessage(testing::_)).Times(0);
+    EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::red)).Times(0);
     ReceivedMessage(sentData);
 
     EXPECT_CALL(upper, Initialized());
@@ -247,7 +345,7 @@ TEST_F(SesameSecuredTest, short_message_does_not_propagate)
 
     sentData.resize(3);
 
-    EXPECT_CALL(upper, ReceivedMessage(testing::_)).Times(0);
+    EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::red)).Times(0);
     ReceivedMessage(sentData);
 }
 
@@ -323,11 +421,12 @@ TEST_F(SesameSecuredStandaloneTest, received_message_longer_than_one_block_is_de
     testing::StrictMock<AesGcmEncryptionMock> receiveEncryption;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> sendBuffer;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> receiveBuffer;
+    infra::BoundedVector<uint8_t>::WithMaxSize<64> blueReceiveBuffer;
 
     EXPECT_CALL(sendEncryption, EncryptWithKey(testing::_));
     EXPECT_CALL(receiveEncryption, DecryptWithKey(testing::_));
     services::AesGcmEncryptors encryptors{ sendEncryption, receiveEncryption };
-    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer };
+    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer, blueReceiveBuffer };
     services::SesameSecured secured(storage, encryptors, lower, services::SesameSecured::KeyMaterial{ key, iv, key, iv });
     testing::StrictMock<services::SesameObserverMock> upper{ secured };
 
@@ -341,7 +440,7 @@ TEST_F(SesameSecuredStandaloneTest, received_message_longer_than_one_block_is_de
             return true;
         }));
 
-    EXPECT_CALL(upper, ReceivedMessage(testing::_)).WillOnce(testing::Invoke([](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+    EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::red)).WillOnce(testing::Invoke([](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, [[maybe_unused]] services::SesameChannel channel)
         {
             infra::TextInputStream::WithErrorPolicy stream(*reader);
             EXPECT_THAT(stream.Available(), testing::Eq(20));
@@ -369,11 +468,12 @@ TEST_F(SesameSecuredStandaloneTest, received_message_with_mac_mismatch_is_report
     testing::StrictMock<AesGcmEncryptionMock> receiveEncryption;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> sendBuffer;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> receiveBuffer;
+    infra::BoundedVector<uint8_t>::WithMaxSize<64> blueReceiveBuffer;
 
     EXPECT_CALL(sendEncryption, EncryptWithKey(testing::_));
     EXPECT_CALL(receiveEncryption, DecryptWithKey(testing::_));
     services::AesGcmEncryptors encryptors{ sendEncryption, receiveEncryption };
-    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer };
+    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer, blueReceiveBuffer };
     services::SesameSecured secured(storage, encryptors, lower, services::SesameSecured::KeyMaterial{ key, iv, key, iv });
     testing::StrictMock<services::SesameObserverMock> upper{ secured };
     testing::StrictMock<services::IntegrityObserverMock> integrityObserver{ secured };
@@ -400,11 +500,12 @@ TEST_F(SesameSecuredStandaloneTest, received_message_without_payload_is_decrypte
     testing::StrictMock<AesGcmEncryptionMock> receiveEncryption;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> sendBuffer;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> receiveBuffer;
+    infra::BoundedVector<uint8_t>::WithMaxSize<64> blueReceiveBuffer;
 
     EXPECT_CALL(sendEncryption, EncryptWithKey(testing::_));
     EXPECT_CALL(receiveEncryption, DecryptWithKey(testing::_));
     services::AesGcmEncryptors encryptors{ sendEncryption, receiveEncryption };
-    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer };
+    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer, blueReceiveBuffer };
     services::SesameSecured secured(storage, encryptors, lower, services::SesameSecured::KeyMaterial{ key, iv, key, iv });
     testing::StrictMock<services::SesameObserverMock> upper{ secured };
 
@@ -413,7 +514,7 @@ TEST_F(SesameSecuredStandaloneTest, received_message_without_payload_is_decrypte
             EXPECT_THAT(std::vector<uint8_t>(data.begin(), data.end()), testing::ElementsAreArray(receivedMac));
             return true;
         }));
-    EXPECT_CALL(upper, ReceivedMessage(testing::_)).WillOnce(testing::Invoke([](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+    EXPECT_CALL(upper, ReceivedMessage(testing::_, services::SesameChannel::red)).WillOnce(testing::Invoke([](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, [[maybe_unused]] services::SesameChannel channel)
         {
             infra::TextInputStream::WithErrorPolicy stream(*reader);
             EXPECT_THAT(stream.Available(), testing::Eq(0));
@@ -437,19 +538,20 @@ TEST_F(SesameSecuredStandaloneTest, sent_message_is_encrypted_in_one_call_with_m
     testing::StrictMock<AesGcmEncryptionMock> receiveEncryption;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> sendBuffer;
     infra::BoundedVector<uint8_t>::WithMaxSize<64> receiveBuffer;
+    infra::BoundedVector<uint8_t>::WithMaxSize<64> blueReceiveBuffer;
 
     EXPECT_CALL(sendEncryption, EncryptWithKey(testing::_));
     EXPECT_CALL(receiveEncryption, DecryptWithKey(testing::_));
     services::AesGcmEncryptors encryptors{ sendEncryption, receiveEncryption };
-    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer };
+    services::SesameSecured::StorageBase storage{ sendBuffer, receiveBuffer, blueReceiveBuffer };
     services::SesameSecured secured(storage, encryptors, lower, services::SesameSecured::KeyMaterial{ key, iv, key, iv });
     testing::StrictMock<services::SesameObserverMock> upper{ secured };
 
     EXPECT_CALL(lower, MaxSendMessageSize()).WillOnce(testing::Return(100));
-    EXPECT_CALL(lower, RequestSendMessage(plain.size() + services::SesameSecured::blockSize));
+    EXPECT_CALL(lower, RequestSendMessage(plain.size() + services::SesameSecured::blockSize, services::SesameChannel::red));
     upper.Subject().RequestSendMessage(plain.size());
 
-    EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_)).WillOnce(testing::Invoke([&](infra::SharedPtr<infra::StreamWriter>&& writer)
+    EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_, services::SesameChannel::red)).WillOnce(testing::Invoke([&](infra::SharedPtr<infra::StreamWriter>&& writer, [[maybe_unused]] services::SesameChannel channel)
         {
             infra::TextOutputStream::WithErrorPolicy stream(*writer);
             stream << infra::BoundedConstString(plain.data(), plain.size());

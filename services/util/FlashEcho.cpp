@@ -12,6 +12,7 @@ namespace services
 
     void FlashEcho::Stop(const infra::Function<void()>& onDone)
     {
+        stopped = true;
         onStopped = onDone;
 
         if (busyWithResponse)
@@ -27,8 +28,16 @@ namespace services
             onStopped();
     }
 
+    void FlashEcho::Start()
+    {
+        stopped = false;
+    }
+
     void FlashEcho::Read(uint32_t address, uint32_t size)
     {
+        if (DropRequestWhenStopped())
+            return;
+
         PrepareForFlashOperation([this, size]()
             {
                 flashResult.ReadDone(infra::Head(infra::MakeRange(buffer), size));
@@ -41,6 +50,9 @@ namespace services
 
     void FlashEcho::Write(uint32_t address, infra::ConstByteRange contents)
     {
+        if (DropRequestWhenStopped())
+            return;
+
         PrepareForFlashOperation([this]()
             {
                 flashResult.WriteDone();
@@ -53,6 +65,9 @@ namespace services
 
     void FlashEcho::EraseSectors(uint32_t sector, uint32_t numberOfSectors)
     {
+        if (DropRequestWhenStopped())
+            return;
+
         PrepareForFlashOperation([this]()
             {
                 flashResult.EraseSectorsDone();
@@ -61,6 +76,14 @@ namespace services
             {
                 FlashOperationDone();
             });
+    }
+
+    bool FlashEcho::DropRequestWhenStopped()
+    {
+        if (stopped)
+            MethodDone();
+
+        return stopped;
     }
 
     void FlashEcho::PrepareForFlashOperation(const infra::Function<void()>& onFlashOperationDone)

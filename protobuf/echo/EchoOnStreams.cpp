@@ -146,6 +146,11 @@ namespace services
         ReleaseReader();
     }
 
+    bool EchoOnStreams::HasIncompleteMessage() const
+    {
+        return readerPtr != nullptr || limitedReader != std::nullopt || methodDeserializer != nullptr || !receiveBuffer.empty();
+    }
+
     void EchoOnStreams::TryGrantSend()
     {
         if (!skipNextStream && sendingProxy == nullptr && !sendRequesters.empty())
@@ -155,6 +160,7 @@ namespace services
                                + 2 * infra::MaxVarIntSize(std::numeric_limits<uint64_t>::max()); // echo framing overhead (service and method id)
 
             sendRequesters.pop_front();
+            SendingProxySelected(*sendingProxy);
             RequestSendStream(sendingProxySize);
         }
     }
@@ -162,6 +168,10 @@ namespace services
     infra::SharedPtr<MethodSerializer> EchoOnStreams::GrantSend(ServiceProxy& proxy)
     {
         return proxy.GrantSend();
+    }
+
+    void EchoOnStreams::SendingProxySelected([[maybe_unused]] ServiceProxy& proxy)
+    {
     }
 
     infra::SharedPtr<MethodDeserializer> EchoOnStreams::StartingMethod(uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer)

@@ -610,7 +610,7 @@ TEST_F(FlashEchoWithEchoMockTest, stop_during_erase_calls_method_done_and_on_sto
     onDone();
 }
 
-TEST_F(FlashEchoWithEchoMockTest, stop_during_request_send_cancels_request_calls_method_done_and_accepts_new_request)
+TEST_F(FlashEchoWithEchoMockTest, stop_during_request_send_cancels_request_and_calls_method_done_and_on_stopped)
 {
     StartRead();
     EXPECT_CALL(echo, RequestSend(testing::_));
@@ -623,4 +623,44 @@ TEST_F(FlashEchoWithEchoMockTest, stop_during_request_send_cancels_request_calls
         EXPECT_CALL(onStopped, callback());
         Stop();
     }
+}
+
+TEST_F(FlashEchoWithEchoMockTest, requests_after_stop_are_dropped)
+{
+    EXPECT_CALL(onStopped, callback());
+    Stop();
+
+    EXPECT_CALL(echo, ServiceDone()).Times(3);
+    flash.Read(1234, data.size());
+    flash.Write(1234, data);
+    flash.EraseSectors(1234, 4);
+}
+
+TEST_F(FlashEchoWithEchoMockTest, request_received_while_stopping_is_dropped)
+{
+    StartRead();
+    Stop();
+
+    testing::InSequence sequence;
+    EXPECT_CALL(echo, ServiceDone()).WillOnce([this]()
+        {
+            flash.Write(1234, data);
+        });
+    EXPECT_CALL(echo, ServiceDone());
+    EXPECT_CALL(onStopped, callback());
+    onDone();
+}
+
+TEST_F(FlashEchoWithEchoMockTest, start_after_stop_accepts_new_request)
+{
+    EXPECT_CALL(onStopped, callback());
+    Stop();
+    flash.Start();
+
+    StartRead();
+
+    EXPECT_CALL(echo, RequestSend(testing::_));
+    onDone();
+
+    EXPECT_CALL(echo, CancelRequestSend(testing::_));
 }
