@@ -8,35 +8,35 @@ option java_outer_classname = "NetworkProto";
 
 message IpConfig
 {
-    bool usesDhcp = 1;
-    fixed32 ipAddress = 2;
-    fixed32 netmask = 3;
-    fixed32 gateway = 4;
+    bool usesDhcp = 1;      // Whether the address configuration is obtained automatically via DHCP instead of the static values.
+    fixed32 ipAddress = 2;  // The static IPv4 address, encoded as a 32-bit value.
+    fixed32 netmask = 3;    // The static IPv4 subnet mask, encoded as a 32-bit value.
+    fixed32 gateway = 4;    // The IPv4 address of the default gateway, encoded as a 32-bit value.
 }
 
 message MacAddress
 {
-    bytes address = 1 [(bytes_size) = 6];
+    bytes address = 1 [(bytes_size) = 6];  // The 6 bytes of the hardware (MAC) address.
 }
 
 message PrivateCertificate
 {
-    string certificate = 1 [(string_size) = 4096];  // The certificate and privateKey must include a terminating 0
-    string privateKey = 2 [(string_size) = 2048];
+    string certificate = 1 [(string_size) = 4096];  // PEM-encoded certificate including the terminating 0.
+    string privateKey = 2 [(string_size) = 2048];   // PEM-encoded private key including the terminating 0.
 }
 
 message PublicCertificate
 {
-    bytes certificate = 1 [(bytes_size) = 1536];
+    bytes certificate = 1 [(bytes_size) = 1536];  // The DER-encoded public certificate, at most 1536 bytes.
 }
 
 message WiFiStation
 {
-    network.IpConfig ipConfig = 1;
-    string key = 2 [(string_size) = 64];
-    string ssid = 3 [(string_size) = 32];
-    bytes bssid = 4 [(bytes_size) = 6];
-    uint32 channel = 5;
+    network.IpConfig ipConfig = 1;                  // The IP configuration used on this WiFi network.
+    string key = 2 [(string_size) = 64];            // The passphrase or key used to authenticate with the network.
+    string ssid = 3 [(string_size) = 32];           // The name (SSID) of the WiFi network.
+    bytes bssid = 4 [(bytes_size) = 6];             // The 6-byte hardware address (BSSID) of the access point.
+    uint32 channel = 5;                             // The WiFi channel number on which the network operates.
 
     enum Security
     {
@@ -46,23 +46,23 @@ message WiFiStation
         unknown = -1;
     }
 
-    Security security = 6;
+    Security security = 6;  // The security mode that the network uses.
 }
 
 message WiFiAccessPoint
 {
-    string ssid = 1 [(string_size) = 32];
+    string ssid = 1 [(string_size) = 32];  // The name (SSID) of the WiFi access point.
 }
 
 message WiFiAccessPointWithPassword
 {
-    string ssid = 1 [(string_size) = 32];
-    string key = 2 [(string_size) = 64];
+    string ssid = 1 [(string_size) = 32];  // The name (SSID) of the WiFi access point.
+    string key = 2 [(string_size) = 64];   // The passphrase or key used to connect to the access point.
 }
 
 message MbedTlsPersistedSession
 {
-    bool clientSessionObtained = 1;
-    bytes serializedSession = 2 [(bytes_size) = 512];
-    bytes identifier = 3 [(bytes_size) = 32];
+    bool clientSessionObtained = 1;                    // Whether a client TLS session was obtained and is stored in this message.
+    bytes serializedSession = 2 [(bytes_size) = 512];  // The serialized TLS session data, at most 512 bytes.
+    bytes identifier = 3 [(bytes_size) = 32];          // SHA-256 hash of the server hostname the session belongs to.
 }
