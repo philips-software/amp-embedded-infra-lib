@@ -3,6 +3,7 @@
 #include "infra/util/test_helper/MockCallback.hpp"
 #include "infra/util/test_helper/MonitoredConstructionObject.hpp"
 #include "gmock/gmock.h"
+#include <thread>
 
 namespace
 {
@@ -347,6 +348,24 @@ TEST_F(SharedPtrTest, converting_WeakPtr_to_SharedPtr_for_expired_object_results
     EXPECT_EQ(nullptr, object);
 }
 
+TEST_F(SharedPtrTest, assigning_WeakPtr_of_expired_object_to_SharedPtr_results_in_nullptr)
+{
+    infra::SharedObjectAllocatorFixedSize<MySharedObject, void(infra::ConstructionMonitorMock&)>::WithStorage<1> allocator;
+
+    infra::WeakPtr<MySharedObject> weakObject;
+
+    {
+        EXPECT_CALL(objectConstructionMock, Construct(testing::_));
+        infra::SharedPtr<MySharedObject> object = allocator.Allocate(objectConstructionMock);
+        weakObject = object;
+        EXPECT_CALL(objectConstructionMock, Destruct(testing::_));
+    }
+
+    infra::SharedPtr<MySharedObject> object;
+    object = weakObject;
+    EXPECT_EQ(nullptr, object);
+}
+
 TEST_F(SharedPtrTest, allocate_multiple_inherited_class)
 {
     infra::SharedObjectAllocatorFixedSize<MultiInheritedClass, void(infra::ConstructionMonitorMock&)>::WithStorage<2> allocator;
@@ -448,6 +467,71 @@ TEST_F(SharedPtrTest, construct_AccessedBySharedPtr_and_set_action_later)
         infra::WeakPtr<Object> weakObject(sharedObject.MakeShared(object));
         EXPECT_CALL(cb, callback());
     }
+}
+
+TEST_F(SharedPtrTest, WeakPtr_copies_from_two_contexts_keep_the_counts_consistent)
+{
+    struct Object
+    {
+    } object;
+
+    testing::StrictMock<infra::MockCallback<void()>> cb;
+    infra::AccessedBySharedPtr sharedObject([&cb]()
+        {
+            cb.callback();
+        });
+
+    {
+        infra::SharedPtr<Object> owner = sharedObject.MakeShared(object);
+
+        auto copyAndRelease = [&owner]()
+        {
+            for (int i = 0; i != 100000; ++i)
+                infra::WeakPtr<Object> copy(owner);
+        };
+
+        std::thread otherContext(copyAndRelease);
+        copyAndRelease();
+        otherContext.join();
+
+        EXPECT_TRUE(sharedObject.Referenced());
+        EXPECT_CALL(cb, callback());
+    }
+
+    EXPECT_FALSE(sharedObject.Referenced());
+}
+
+TEST_F(SharedPtrTest, WeakPtr_locks_from_two_contexts_keep_the_counts_consistent)
+{
+    struct Object
+    {
+    } object;
+
+    testing::StrictMock<infra::MockCallback<void()>> cb;
+    infra::AccessedBySharedPtr sharedObject([&cb]()
+        {
+            cb.callback();
+        });
+
+    {
+        infra::SharedPtr<Object> owner = sharedObject.MakeShared(object);
+        infra::WeakPtr<Object> weakObject(owner);
+
+        auto lockAndRelease = [&weakObject]()
+        {
+            for (int i = 0; i != 100000; ++i)
+                infra::SharedPtr<Object> locked = weakObject.lock();
+        };
+
+        std::thread otherContext(lockAndRelease);
+        lockAndRelease();
+        otherContext.join();
+
+        EXPECT_TRUE(sharedObject.Referenced());
+        EXPECT_CALL(cb, callback());
+    }
+
+    EXPECT_FALSE(sharedObject.Referenced());
 }
 
 TEST_F(SharedPtrTest, construct_non_owning_SharedPtr)

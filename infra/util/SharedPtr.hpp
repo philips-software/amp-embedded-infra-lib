@@ -4,6 +4,7 @@
 #include "infra/util/Function.hpp"
 #include "infra/util/ReallyAssert.hpp"
 #include "infra/util/StaticStorage.hpp"
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <memory>
@@ -45,6 +46,7 @@ namespace infra
             SharedPtrControl& operator=(const SharedPtrControl& other) = delete;
 
             void IncreaseSharedCount();
+            bool TryIncreaseSharedCount(); // Increases the shared count unless the object has expired
             void DecreaseSharedCount();
             void IncreaseWeakCount();
             void DecreaseWeakCount();
@@ -53,8 +55,8 @@ namespace infra
             bool UnReferenced() const; // Returns whether no SharedPtrs nor WeakPtrs still point to this object
 
         private:
-            uint16_t sharedPtrCount = 0;
-            uint16_t weakPtrCount = 0;
+            std::atomic<uint16_t> sharedPtrCount{ 0 };
+            std::atomic<uint16_t> weakPtrCount{ 0 };
             const void* object = nullptr;
             SharedObjectDeleter* deleter = nullptr;
         };
@@ -294,8 +296,11 @@ namespace infra
     template<class U>
     SharedPtr<T>::SharedPtr(const WeakPtr<U>& other)
     {
-        if (other.control && !other.control->Expired())
-            Reset(other.control, other.object);
+        if (other.control && other.control->TryIncreaseSharedCount())
+        {
+            control = other.control;
+            object = other.object;
+        }
     }
 
     template<class T>
@@ -334,7 +339,7 @@ namespace infra
     template<class T>
     SharedPtr<T>& SharedPtr<T>::operator=(const WeakPtr<T>& other)
     {
-        Reset(other.control, other.object);
+        *this = SharedPtr(other);
 
         return *this;
     }
