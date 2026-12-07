@@ -175,6 +175,11 @@ each message, treat the IV as a 96-bit unsigned Big Endian number, and add 1 to 
 This way, the protocol can securely handle 2^96^ messages each of size at most 2^39^ bytes before a
 re-negotiation of keys is necessary.
 
+Within each direction, the red and blue channels use the same AES key but separate IV sequences.
+The configured IV is the initial IV for the red channel. The blue channel's initial IV is formed
+by toggling the most significant bit of the first byte of that IV (XOR with `0x80`). Each channel's
+IV is then incremented independently after every message on that channel.
+
 Key establishment is not a responsiblity of the Secured layer; but care must be taken that
 the same key/IV pair should not be reused for different sessions, since encrypting two messages
 using the same key/IV pair will result in the XOR of the bit pattern of those two plaintext
