@@ -46,7 +46,7 @@ namespace infra
             SharedPtrControl& operator=(const SharedPtrControl& other) = delete;
 
             void IncreaseSharedCount();
-            bool TryIncreaseSharedCount(); // Increases the shared count unless the object has expired
+            bool TryIncreaseSharedCount();
             void DecreaseSharedCount();
             void IncreaseWeakCount();
             void DecreaseWeakCount();
