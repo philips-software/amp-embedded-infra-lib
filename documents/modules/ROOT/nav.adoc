@@ -12,4 +12,5 @@
 ** xref:EchoServices/EndToEndFlows.adoc[BLE End-to-End Flows]
 * xref:Sesame.adoc[Sesame]
 * xref:NetworkConnections.adoc[NetworkConnections]
+* xref:Nimble.adoc[NimBLE Adapter]
 * xref:CodingStandard.adoc[Coding Standard]

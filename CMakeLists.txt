@@ -113,6 +113,7 @@ option(EMIL_INCLUDE_FREERTOS "Include FreeRTOS as part of EmIL" Off)
 option(EMIL_INCLUDE_THREADX "Include ThreadX as part of EmIL (Incomplete, experimental)" Off)
 option(EMIL_INCLUDE_SEGGER_RTT "Include support for Segger RTT" Off)
 set(EMIL_EXTERNAL_LWIP_TARGET "" CACHE STRING "Specify an external LWIP target")
+set(EMIL_EXTERNAL_NIMBLE_TARGET "" CACHE STRING "Specify an external NimBLE target, which also provides FreeRTOS")
 option(EMIL_LWIP_CHECKSUM_IN_SOFTWARE "Enable lwIP checksum calculation in software" Off)
 
 if (EMIL_EXTERNAL_MBEDTLS_TARGET STREQUAL "")
