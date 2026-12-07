@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>NimBLE Adapter :: Embedded Infrastructure Library</title>
+    <link rel="canonical" href="https://philips-software.github.io/amp-embedded-infra-lib/embedded_infrastructure_library/9.1.0/Nimble.html">
+    <meta name="generator" content="Antora 3.1.15">
+    <link rel="stylesheet" href="../../_/css/centralesans.css">
+    <link rel="stylesheet" href="../../_/css/site.css">
+    <link rel="stylesheet" href="../../_/css/site-extra.css">
+    <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+
+    <link rel="stylesheet" href="../../_/css/site-extra.css">
+    <link rel="stylesheet" href="../../_/css/centralesans.css">
+
+      </head>
+  <body class="article">
+<header class="header" role="banner">
+    <div class="header-top-row">
+        <div class="container">
+            <nav class="navbar">
+                <div class="navbar-brand">
+                    <a class="navbar-brand">
+                        <img class="scale-down"  src="../../philips-logo.png" alt="Philips"/>
+                    </a>
+                    <a class="navbar-item" href="https://philips-software.github.io/amp-embedded-infra-lib">Embedded Infrastructure Library</a>
+                    <button class="navbar-burger" data-target="topbar-nav">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                </div>
+                <div id="topbar-nav" class="navbar-menu">
+                    <div class="navbar-end">
+                        <a class="navbar-item" href="https://github.com/philips-software/amp-embedded-infra-lib">
+                            <span class="icon">
+                                <svg aria-labelledby="simpleicons-github-icon" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <title id="simpleicons-github-icon">GitHub</title>
+                                <path fill="#f5f5f5" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+                            </span>
+                        </a>
+                    </div>
+                </div>
+            </nav>
+        </div>
+    </div>
+</header>
+<div class="body">
+<main class="article">
+<div class="toolbar toolbar-wrap">
+  <div class="toolbar" role="navigation">
+  <button class="nav-toggle"></button>
+    <a href="index.html" class="home-link"></a>
+  <nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="index.html">Embedded Infrastructure Library documentation</a></li>
+    <li><a href="Nimble.html">NimBLE Adapter</a></li>
+  </ul>
+</nav>
+      <div class="edit-this-page"><a href="file:///home/runner/work/amp-embedded-infra-lib/amp-embedded-infra-lib/documents/modules/ROOT/pages/Nimble.adoc">Edit this page</a></div>
+  </div>
+</div>
+  <div class="content">
+<div class="nav-container" data-component="embedded_infrastructure_library" data-version="9.1.0">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <button class="nav-menu-toggle" aria-label="Toggle expand/collapse all" style="display: none"></button>
+    <h3 class="title"><a href="index.html">Embedded Infrastructure Library documentation</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ExecutionModel.html">Execution Model</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="EventDispatcher.html">Event Dispatcher</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ClaimableResource.html">ClaimableResource</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="MemoryRange.html">MemoryRange</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="Containers.html">Containers</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="EchoProtocol.html">Echo Protocol</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="EchoServices.html">Echo Services</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="EchoServices/GapPeripheral.html">GapPeripheral</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="EchoServices/GapCentral.html">GapCentral</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="EchoServices/GattServerDisService.html">GattServerDisService</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="EchoServices/GattClient.html">GattClient</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="EchoServices/EndToEndFlows.html">BLE End-to-End Flows</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="Sesame.html">Sesame</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="NetworkConnections.html">NetworkConnections</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="1">
+    <a class="nav-link" href="Nimble.html">NimBLE Adapter</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="CodingStandard.html">Coding Standard</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div></div>
+    </div>
+  </aside>
+</div>
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">NimBLE Adapter</h1>
+<div class="sect1">
+<h2 id="_introduction"><a class="anchor" href="#_introduction"></a>Introduction</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>services/nimble</code> implements the BLE interfaces of <code>services/ble</code> on top of the NimBLE host stack. It is vendor neutral: its
+sources include only NimBLE, FreeRTOS, standard library and Embedded Infrastructure Library headers. It is intended to be shared
+by platforms that run NimBLE on FreeRTOS. What is specific to a platform stays outside of
+the library: the build target that provides NimBLE and FreeRTOS, and the bring-up of the NimBLE host.</p>
+</div>
+<div class="paragraph">
+<p>The classes below are in the namespace <code>services</code> and are declared in <code>services/nimble/&lt;ClassName&gt;.hpp</code>.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 1. Classes of the adapter</caption>
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Class</th>
+<th class="tableblock halign-left valign-top">Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>GapPeripheralNimble</code>, <code>GapCentralNimble</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>GapPeripheralNimble</code> implements <code>services::GapPeripheral</code> and <code>GapCentralNimble</code> implements <code>services::GapCentral</code>. Both derive from <code>GapNimble</code>, which implements <code>services::GapPairing</code> and <code>services::GapBonding</code> and passes every GAP event to the <code>GapEventSink</code> observers (<code>GapEventSource</code> and <code>GapEventSink</code> are declared in <code>GapEventObserver.hpp</code>).</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>GattServerNimble</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Implements <code>services::GattServer</code> and <code>services::GattServerCharacteristicOperations</code>. It is a <code>GapEventSink</code> of a <code>GapPeripheralNimble</code> and keeps the values of its characteristics in an <code>AttributeStorage</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>GattClientNimble</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Implements <code>services::GattClient</code>. It is a <code>GapEventSink</code> of the GAP object that it is constructed with.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>AuthoritativeBondStorageNimble</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Implements <code>services::AuthoritativeBondStorage</code>: the bonds that are stored in the NimBLE host are the authoritative bonds.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TracingGapPeripheralNimble</code>, <code>TracingGapCentralNimble</code>, <code>TracingGattServerNimble</code>, <code>TracingGattClientNimble</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Tracing variants. Each derives from the class of the same name without <code>Tracing</code> and writes trace lines to a <code>services::Tracer</code>. <code>TracingGapPeripheralNimble</code> and <code>TracingGapCentralNimble</code> start their lines with <code>GapPeripheral::</code> and <code>GapCentral::</code> through a <code>services::TracerWithPrefix</code>, and trace the GAP events that both roles receive with <code>TraceGapEvent</code> from <code>TracingGapNimble.hpp</code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_enabling_the_adapter"><a class="anchor" href="#_enabling_the_adapter"></a>Enabling the adapter</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The adapter is built only when the build names a platform target that provides NimBLE and FreeRTOS. The name is given in the
+cache variable <code>EMIL_EXTERNAL_NIMBLE_TARGET</code>, which the top-level <code>CMakeLists.txt</code> declares next to
+<code>EMIL_EXTERNAL_MBEDTLS_TARGET</code> and <code>EMIL_EXTERNAL_LWIP_TARGET</code>. The variable is empty by default, and then <code>services/nimble</code>
+defines only <code>services.nimble_attribute_storage</code> and <code>services.nimble_test</code>: none of the adapter is built, so NimBLE and FreeRTOS
+are not needed. With a target name it also defines <code>services.nimble</code>.</p>
+</div>
+<div class="paragraph">
+<p><code>services.nimble</code> is a static library. It links the platform target <code>PUBLIC</code>, together with <code>hal.interfaces</code>, <code>infra.event</code>,
+<code>infra.util</code>, <code>services.ble</code>, <code>services.nimble_attribute_storage</code> and <code>services.tracer</code>. Like the other libraries of Embedded
+Infrastructure Library it is excluded from the default build when Embedded Infrastructure Library is consumed as a dependency,
+so an application links it to have it built. FreeRTOS comes from the platform target; the adapter does not use the FreeRTOS
+integration of Embedded Infrastructure Library (<code>EMIL_INCLUDE_FREERTOS</code>).</p>
+</div>
+<div class="paragraph">
+<p><code>AttributeStorage</code> does not need NimBLE. It is in its own library, <code>services.nimble_attribute_storage</code>, which is always
+available. Its tests are in <code>services.nimble_test</code> and are built when <code>EMIL_BUILD_TESTS</code> is on, so the test run of Embedded
+Infrastructure Library covers them without a NimBLE target.</p>
+</div>
+<div class="paragraph">
+<p>Set the variable before Embedded Infrastructure Library is added to the build, and link <code>services.nimble</code> to the application:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-cmake hljs" data-lang="cmake">set(EMIL_EXTERNAL_NIMBLE_TARGET "my_platform.nimble_sdk")
+add_subdirectory(amp-embedded-infra-lib)
+
+target_link_libraries(my_application PRIVATE services.nimble)</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The variable is tested for being empty; Embedded Infrastructure Library does not test whether the target exists. A platform
+target is typically defined after Embedded Infrastructure Library has been configured, and CMake resolves the name of the
+target when it generates the build.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_platform_target_contract"><a class="anchor" href="#_platform_target_contract"></a>Platform-target contract</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The platform provides a CMake target, typically an <code>INTERFACE</code> library, that makes NimBLE and FreeRTOS available to the adapter.
+<code>services.nimble</code> links it <code>PUBLIC</code>, because the public headers of the adapter include NimBLE and FreeRTOS headers and read the
+NimBLE configuration. Every translation unit that includes an adapter header therefore needs what the target provides.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 2. What the platform target provides</caption>
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 75%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Item</th>
+<th class="tableblock halign-left valign-top">Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NimBLE headers</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Include directories that resolve the NimBLE headers that the adapter includes, which are under <code>host/</code>, <code>nimble/</code>, <code>os/</code>, <code>services/gap/</code> and <code>services/gatt/</code>, and the <code>syscfg</code> header of the NimBLE port, which defines the <code>MYNEWT_VAL_&lt;name&gt;</code> settings.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Definitions</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The definitions that configure NimBLE, for example <code>MYNEWT_VAL_BLE_SM_SC_ONLY</code>, are in effect before the first NimBLE header is included, in every translation unit.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">FreeRTOS</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>FreeRTOS.h</code> and <code>semphr.h</code> resolve by their bare names; the adapter includes <code>&lt;FreeRTOS.h&gt;</code> followed by <code>semphr.h</code>. The kernel configuration enables static allocation (<code>configSUPPORT_STATIC_ALLOCATION</code>) and mutexes (<code>configUSE_MUTEXES</code>), because the adapter creates its mutexes with <code>xSemaphoreCreateMutexStatic</code>.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Link</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NimBLE and FreeRTOS are part of the final link.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Language mode</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The language mode in which the headers of the platform accept the sources of the adapter. The target applies it to every C++ translation unit that links it. Embedded Infrastructure Library itself selects the 17 standard (<code>CMAKE_CXX_STANDARD 17</code>) with compiler extensions on, which is the GNU dialect with GCC.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="sect2">
+<h3 id="_nimble_configuration"><a class="anchor" href="#_nimble_configuration"></a>NimBLE configuration</h3>
+<div class="paragraph">
+<p>The adapter checks the NimBLE configuration at compile time, in <code>GapNimble.cpp</code> and <code>GapPeripheralNimble.cpp</code>. A configuration
+that does not satisfy the assertions does not compile.</p>
+</div>
+<div class="paragraph">
+<p>Two values are taken from the NimBLE configuration. <code>GapNimble::maxDeviceNameLength</code> is
+<code>MYNEWT_VAL(BLE_SVC_GAP_DEVICE_NAME_MAX_LENGTH)</code>. <code>GapNimble::MaxBondsPerRole</code> is <code>MYNEWT_VAL_BLE_STORE_MAX_BONDS / 2 - 1</code>: each
+GAP role may use half of the bond store, minus one so that NimBLE never has to remove the oldest bond by itself. A bond store
+of 16 bonds gives 7 bonds per role. This is checked at run time: the constructor of <code>GapNimble</code> asserts that the maximum number
+of bonds of its <code>BondStorageInteractor</code> equals <code>MaxBondsPerRole</code>.</p>
+</div>
+<div class="paragraph">
+<p>The adapter also expects the NimBLE central and peripheral roles to be enabled: <code>GapCentralNimble</code> scans and connects, and
+<code>GapPeripheralNimble</code> advertises. Only the settings in the table are asserted.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_differences_between_nimble_versions"><a class="anchor" href="#_differences_between_nimble_versions"></a>Differences between NimBLE versions</h3>
+<div class="paragraph">
+<p>The adapter selects code with two preprocessor tests on the NimBLE headers:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>When <code>BLE_GAP_EVENT_PAIRING_COMPLETE</code> is defined, the result of pairing comes from that event. Otherwise it comes from the
+<code>BLE_GAP_EVENT_ENC_CHANGE</code> event.</p>
+</li>
+<li>
+<p>When <code>BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC</code> is defined, a characteristic with the permission <code>encryptedWrite</code> also gets that
+flag.</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_example_platform_target"><a class="anchor" href="#_example_platform_target"></a>Example platform target</h3>
+<div class="paragraph">
+<p>A platform target typically looks like this, with the NimBLE and FreeRTOS targets of the platform in place of
+<code>my_platform_nimble</code> and <code>my_platform_freertos</code>. Each platform that uses the adapter provides a target like this one in its own
+platform repository.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-cmake hljs" data-lang="cmake">add_library(my_platform.nimble_sdk INTERFACE)
+
+# The NimBLE headers, including the syscfg header of the NimBLE port
+target_include_directories(my_platform.nimble_sdk INTERFACE
+    ${MY_PLATFORM_NIMBLE_INCLUDE_DIRECTORIES}
+)
+
+# The definitions that configure NimBLE
+target_compile_definitions(my_platform.nimble_sdk INTERFACE
+    MYNEWT_VAL_BLE_SM_SC_ONLY=1
+)
+
+# NimBLE, and FreeRTOS with FreeRTOS.h, semphr.h, static allocation and mutexes
+target_link_libraries(my_platform.nimble_sdk INTERFACE
+    my_platform_freertos
+    my_platform_nimble
+)</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>If the headers of the platform require another language mode than the one that Embedded Infrastructure Library selects, for
+example strict ISO C++17 instead of the GNU dialect, the target also adds the compile option for it.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_responsibilities_of_the_platform"><a class="anchor" href="#_responsibilities_of_the_platform"></a>Responsibilities of the platform</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The adapter does not initialize or start NimBLE. Nothing in <code>services/nimble</code> brings up the controller, the transport or the
+host, creates the host task, or sets the <code>reset_cb</code>, <code>sync_cb</code> or store callbacks of <code>ble_hs_cfg</code>. The platform does this:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>It brings up the BLE controller and its transport, and initializes the NimBLE host, for example with <code>nimble_port_init()</code>.</p>
+</li>
+<li>
+<p>It sets up the NimBLE store for the bonds, for example with <code>ble_store_config_init()</code>.</p>
+</li>
+<li>
+<p>It sets <code>ble_hs_cfg.reset_cb</code> and <code>ble_hs_cfg.sync_cb</code>. NimBLE calls <code>sync_cb</code> when the host and the controller have
+synchronized, which happens at startup and after a reset.</p>
+</li>
+<li>
+<p>It runs the host in a task that calls <code>nimble_port_run()</code>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The order of the start-up is:</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>The platform brings up the controller and the transport and initializes the NimBLE host.</p>
+</li>
+<li>
+<p>The application constructs the adapter objects and calls <code>AddService</code> of the GATT server for every GATT service. NimBLE
+registers the queued services when the host starts, so all services are added before it does.</p>
+</li>
+<li>
+<p>The platform starts the host task.</p>
+</li>
+<li>
+<p>NimBLE reports the synchronization with the controller on the host task. From there the application continues on the event
+dispatcher.</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>The adapter sets some fields of <code>ble_hs_cfg</code> itself: <code>sm_sc</code>, <code>sm_mitm</code> and <code>sm_io_cap</code> for the security manager, and
+<code>gatts_register_cb</code> and <code>gatts_register_arg</code> in the constructor of <code>GattServerNimble</code>. The adapter schedules its work on
+<code>infra::EventDispatcher::Instance()</code>, so the application creates an event dispatcher and runs it.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_threading_model"><a class="anchor" href="#_threading_model"></a>Threading model</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Two threads are involved. See <a href="EventDispatcher.html" class="xref page">Event Dispatcher</a> and <a href="ExecutionModel.html" class="xref page">Execution Model</a> for the
+event dispatcher.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>The NimBLE host task is the thread that runs <code>nimble_port_run()</code>. NimBLE normally calls the callbacks that the adapter
+registers on this thread: the GAP event callback, the GATT registration and access callbacks of the server, and the callbacks of
+the procedures of the GATT client. An event can also be raised on the thread of a caller of the NimBLE API: NimBLE raises
+<code>BLE_GAP_EVENT_NOTIFY_TX</code> inside <code>ble_gatts_notify_custom()</code>, which <code>GattServerNimble::Update</code> calls, so the GAP event callback
+runs on the thread that calls <code>Update</code> for that event.</p>
+</li>
+<li>
+<p>The application thread runs the <code>infra::EventDispatcher</code>. It is the thread of the code that uses the adapter: that code calls
+the interfaces of the adapter, for example <code>Advertise</code>, <code>Connect</code> or <code>Update</code>, and the observers of these interfaces are
+notified on this thread.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The adapter hands results from the host task over to the application thread with <code>infra::EventDispatcher::Instance().Schedule()</code>:
+it schedules an action that notifies the observers. State changes, pairing results, discovered devices and received data reach
+the application this way. <code>Schedule()</code> reserves its slot in the queue of the event dispatcher with an atomic
+compare-and-exchange.</p>
+</div>
+<div class="paragraph">
+<p><code>GapNimble::OnGapEvent</code> calls the <code>GapEventSink</code> observers synchronously, on the thread that runs it. These observers belong to
+the adapter. <code>GattServerNimble</code> schedules an action for the MTU event. <code>GattClientNimble</code> puts discovery events and received
+notifications in two <code>infra::QueueForOneReaderOneIrqWriter</code> queues, which schedule their delivery on the event dispatcher, and it
+keeps the connection handle in a <code>std::atomic</code>. The completion of attribute reads, attribute writes with response and the MTU
+exchange is scheduled on the event dispatcher.</p>
+</div>
+<div class="paragraph">
+<p>The adapter also guards state with FreeRTOS mutexes. They are created in the constructors with <code>xSemaphoreCreateMutexStatic</code> and
+taken with <code>services::LockGuard</code>, an RAII class that calls <code>xSemaphoreTake</code> with <code>portMAX_DELAY</code> in its constructor and
+<code>xSemaphoreGive</code> in its destructor. Each mutex guards the state named in the table.</p>
+</div>
+<div class="paragraph">
+<div class="title">Mutexes of the adapter</div>
+<p>The tracing variants write trace lines on the thread that runs the traced code. That includes the host task, for example for the
+GAP events that NimBLE delivers there and for every attribute that a peer writes, so the <code>services::Tracer</code> that they are given
+is used from both threads.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_lifetime"><a class="anchor" href="#_lifetime"></a>Lifetime</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The adapter objects are meant to live as long as the firmware. NimBLE keeps pointers to them (the argument of the callbacks and
+<code>ble_hs_cfg.gatts_register_arg</code>), the actions that they schedule capture <code>this</code>, and the adapter has no way to stop or restart
+the host. A service that was added with <code>GattServerNimble::AddService</code> may never be destructed. A second <code>GattServerNimble</code>
+would replace the access callback of the first one, because the callback that NimBLE calls is routed through one static
+function object that the constructor sets.</p>
+</div>
+</div>
+</div>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <p>© Koninklijke Philips N.V., 2022. All rights reserved.</p>
+</footer>
+
+<script type="text/javascript" src="../../_/js/medium-zoom.min.js"></script>
+<script type="text/javascript">
+mediumZoom('.data-zoomable img', {
+  margin: 50,
+  background: '#FFFFFFA1',
+})
+</script>
+<script id="site-script" src="../../_/js/site.js" data-ui-root-path="../../_"></script>
+<script async src="../../_/js/vendor/highlight.js"></script>
+<script src="../../_/js/vendor/lunr.js"></script>
+<script src="../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../.." data-snippet-length="100" data-stylesheet="../../_/css/search.css"></script>
+<script async src="../../search-index.js"></script>
+  </body>
+</html>

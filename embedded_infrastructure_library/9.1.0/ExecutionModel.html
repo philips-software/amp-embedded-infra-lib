@@ -118,6 +118,9 @@
     <a class="nav-link" href="NetworkConnections.html">NetworkConnections</a>
   </li>
   <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="Nimble.html">NimBLE Adapter</a>
+  </li>
+  <li class="nav-item" data-depth="1">
     <a class="nav-link" href="CodingStandard.html">Coding Standard</a>
   </li>
 </ul>
@@ -172,7 +175,7 @@ see <a href="EventDispatcher.html" class="xref page">Event Dispatcher</a>.</p>
 <h2 id="_multi_threaded_execution"><a class="anchor" href="#_multi_threaded_execution"></a>Multi-threaded execution</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>While currently no component in Embedded Infrastructure Library requires the usage of multiple threads, it is perfectly viable
+<p>While currently only the <a href="Nimble.html" class="xref page">NimBLE adapter</a> in Embedded Infrastructure Library requires the usage of multiple threads, it is perfectly viable
 to use an operating system to start more than one thread. A reason to use multiple threads include having a dedicated thread for
 executing tasks that require real-time behaviour. By separating execution of the event dispatcher and execution of time-critical
 tasks, enough execution time can be guaranteed for real-time behaviour.</p>
