@@ -29,7 +29,7 @@ see xref:EventDispatcher.adoc[Event Dispatcher].
 
 == Multi-threaded execution
 
-While currently no component in Embedded Infrastructure Library requires the usage of multiple threads, it is perfectly viable
+While currently only the xref:Nimble.adoc[NimBLE adapter] in Embedded Infrastructure Library requires the usage of multiple threads, it is perfectly viable
 to use an operating system to start more than one thread. A reason to use multiple threads include having a dedicated thread for
 executing tasks that require real-time behaviour. By separating execution of the event dispatcher and execution of time-critical
 tasks, enough execution time can be guaranteed for real-time behaviour.
