@@ -23,10 +23,12 @@ namespace services
 
             void Push(infra::ConstByteRange range);
             void Pop(std::size_t size);
+            void PopUntil(uint8_t* newBegin);
 
             std::size_t Size() const;
             std::size_t MaxSize() const;
             bool Empty() const;
+            uint8_t* End() const;
 
             infra::ConstByteRange PeekContiguousRange(std::size_t start) const;
 
@@ -101,6 +103,7 @@ namespace services
     private:
         void ReceivedMessage(infra::StreamReader& reader);
         bool EvaluateReceiveMessage();
+        void DiscardReceivedDataUntil(uint8_t* end);
         void SetNextState();
         uint16_t WindowSize(uint16_t messageSize) const;
         uint16_t AvailableWindow() const;

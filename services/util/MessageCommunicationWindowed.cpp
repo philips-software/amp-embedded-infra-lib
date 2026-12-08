@@ -27,14 +27,18 @@ namespace services
         switch (stream.Extract<Operation>())
         {
             case Operation::init:
+            {
                 sendInitResponse = true;
                 otherAvailableWindow = stream.Extract<infra::LittleEndian<uint16_t>>();
                 initialized = true;
-                infra::EventDispatcher::Instance().Schedule([this]()
+                auto endOfPreviousSession = receivedData.End();
+                infra::EventDispatcher::Instance().Schedule([this, endOfPreviousSession]()
                     {
                         GetObserver().Initialized();
+                        DiscardReceivedDataUntil(endOfPreviousSession);
                     });
                 break;
+            }
             case Operation::initResponse:
                 otherAvailableWindow = stream.Extract<infra::LittleEndian<uint16_t>>();
                 initialized = true;
@@ -120,6 +124,18 @@ namespace services
         }
 
         return false;
+    }
+
+    void MessageCommunicationWindowed::DiscardReceivedDataUntil(uint8_t* end)
+    {
+        reader.OnAllocatable([this, end]()
+            {
+                receivedData.PopUntil(end);
+                releasedWindowBuffer = 0;
+                if (!EvaluateReceiveMessage())
+                    SetNextState();
+            },
+            infra::alsoWhenAlreadyAllocatable);
     }
 
     void MessageCommunicationWindowed::SetNextState()
@@ -320,6 +336,12 @@ namespace services
             assert(storage.begin() <= e && e <= storage.end());
         }
 
+        void AtomicDeque::PopUntil(uint8_t* newBegin)
+        {
+            assert(storage.begin() <= newBegin && newBegin < storage.end());
+            b = newBegin;
+        }
+
         std::size_t AtomicDeque::Size() const
         {
             const uint8_t* begin = b;
@@ -341,6 +363,11 @@ namespace services
             auto end = e.load();
             auto begin = b.load();
             return begin == end;
+        }
+
+        uint8_t* AtomicDeque::End() const
+        {
+            return e;
         }
 
         infra::ConstByteRange AtomicDeque::PeekContiguousRange(std::size_t start) const
