@@ -528,6 +528,25 @@ TEST_F(SesameWindowedTestDouble, no_window_release_after_small_message)
     ReceiveMessage("ab");
 }
 
+TEST_F(SesameWindowedTestDouble, release_small_window_when_send_is_blocked)
+{
+    ReceiveInitResponse(24);
+
+    ExpectReceivedMessage("");
+    ExpectRequestSendMessageForReleaseWindow(10);
+    ReceiveMessageWithEncodedSize("", 3);
+
+    ExpectRequestSendMessageForMessage(7, { 1, 2, 3, 4, 5, 6 });
+    ExpectSendMessageStreamAvailable({ 1, 2, 3, 4, 5, 6 });
+    communication->RequestSendMessage(6);
+
+    communication->RequestSendMessage(6);
+
+    ExpectRequestSendMessageForReleaseWindow(3);
+    ExpectReceivedMessage("");
+    ReceiveMessageWithEncodedSize("", 3);
+}
+
 TEST_F(SesameWindowedTestDouble, no_window_release_after_just_release_window)
 {
     // build

@@ -313,10 +313,9 @@ namespace services
                 if (!HasReceivingChannels())
                     state.Emplace<StateSendingInitResponse>(*this).Request();
             }
-            else if (requestedChannel != std::nullopt
-                     && SesameEncodedObserver::Subject().WorstCaseEncodedMessageSize(*RequestedSendMessageSize(*requestedChannel) + 1) + releaseWindowSize <= otherAvailableWindow)
+            else if (requestedChannel != std::nullopt && SesameEncodedObserver::Subject().WorstCaseEncodedMessageSize(*RequestedSendMessageSize(*requestedChannel) + 1) + releaseWindowSize <= otherAvailableWindow)
                 state.Emplace<StateSendingMessage>(*this, *requestedChannel).Request();
-            else if (ReleasedWindow() >= (ownBufferSize - releaseWindowSize) / splitBuffers && releaseWindowSize <= otherAvailableWindow)
+            else if (releaseWindowSize <= otherAvailableWindow && (ReleasedWindow() >= (ownBufferSize - releaseWindowSize) / splitBuffers || (requestedChannel != std::nullopt && (redChannel.releasedWindow != 0 || blueChannel.releasedWindow != 0))))
                 state.Emplace<StateSendingReleaseWindow>(*this).Request();
             else
                 state.Emplace<StateOperational>(*this);
