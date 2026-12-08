@@ -132,8 +132,26 @@ namespace services
         }
 
         ResetReading();
-        limitedReader.reset();
+        // ResetReading() can leave unread data in receiveBuffer
+        receiveBuffer.clear();
         ReleaseDeserializer();
+
+        if (limitedReaderAccess.Referenced())
+            DiscardReferencedLimitedReader();
+        else
+            limitedReader.reset();
+    }
+
+    void EchoOnStreams::DiscardReferencedLimitedReader()
+    {
+        // limitedReader is still referenced, so it is destroyed when released; its input is destroyed already, so until then it gives no data
+        limitedReader->ResetLength(0);
+        limitedReader->SwitchInput(emptyReader);
+        limitedReaderAccess.SetAction([this]()
+            {
+                limitedReader.reset();
+                DataReceivedInReader();
+            });
     }
 
     void EchoOnStreams::ReleaseDeserializer()
@@ -204,7 +222,7 @@ namespace services
 
     void EchoOnStreams::DataReceivedInReader()
     {
-        if (limitedReader != std::nullopt && readerPtr != nullptr)
+        if (limitedReader != std::nullopt && readerPtr != nullptr && !limitedReaderAccess.Referenced())
             ContinueReceiveMessage();
 
         while (readerPtr != nullptr && methodDeserializer == nullptr && !limitedReaderAccess.Referenced())

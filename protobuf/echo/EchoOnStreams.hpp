@@ -2,6 +2,7 @@
 #define PROTOBUF_ECHO_ON_STREAMS_HPP
 
 #include "infra/stream/BufferingStreamReader.hpp"
+#include "infra/stream/ByteInputStream.hpp"
 #include "infra/stream/InputStream.hpp"
 #include "infra/stream/LimitedInputStream.hpp"
 #include "infra/stream/OutputStream.hpp"
@@ -55,6 +56,7 @@ namespace services
         void ContinueReceiveMessage();
         void StartMethod(uint32_t serviceId, uint32_t methodId, uint32_t size);
         void LimitedReaderDone();
+        void DiscardReferencedLimitedReader();
 
     private:
         struct CountingSentWriter
@@ -98,6 +100,7 @@ namespace services
 
         infra::SharedPtr<infra::StreamReaderWithRewinding> readerPtr;
         std::optional<infra::LimitedStreamReaderWithRewinding> limitedReader;
+        infra::ByteInputStreamReader emptyReader{ infra::ConstByteRange() };
         infra::SharedPtr<MethodDeserializer> methodDeserializer;
         infra::BoundedDeque<uint8_t>::WithMaxSize<32> receiveBuffer;
         std::optional<infra::BufferingStreamReader> bufferedReader;
