@@ -88,14 +88,14 @@ public:
         ReceiveInitResponseWithoutInitialized(availableWindow);
     }
 
-    void ReceiveReleaseWindow(uint16_t availableWindow)
+    void ReceiveReleaseWindow(uint16_t availableWindow, services::SesameChannel channel = services::SesameChannel::red)
     {
-        ReceivePacket(infra::ConstructBin().Value<uint8_t>(3).Value<infra::LittleEndian<uint16_t>>(availableWindow).Vector());
+        ReceivePacket(infra::ConstructBin().Value<uint8_t>(channel == services::SesameChannel::red ? 3 : 5).Value<infra::LittleEndian<uint16_t>>(availableWindow).Vector());
     }
 
     void ReceiveMessageOnChannel(services::SesameChannel channel, const std::string& text)
     {
-        ReceivePacket(infra::ConstructBin()(channel == services::SesameChannel::red ? 4 : 5)(text).Vector());
+        ReceivePacket(infra::ConstructBin()(channel == services::SesameChannel::red ? 4 : 6)(text).Vector());
     }
 
     void ReceiveMessage(const std::string& text)
@@ -125,11 +125,11 @@ public:
             });
     }
 
-    void ExpectRequestSendMessageForReleaseWindow(uint16_t releasedSize)
+    void ExpectRequestSendMessageForReleaseWindow(uint16_t releasedSize, services::SesameChannel channel = services::SesameChannel::red)
     {
-        EXPECT_CALL(base, RequestSendMessage(3)).WillOnce([this, releasedSize](uint16_t size)
+        EXPECT_CALL(base, RequestSendMessage(3)).WillOnce([this, releasedSize, channel]([[maybe_unused]] uint16_t size)
             {
-                SendMessageStreamAvailableWithWriter(infra::ConstructBin().Value<uint8_t>(3).Value<infra::LittleEndian<uint16_t>>(releasedSize).Vector());
+                SendMessageStreamAvailableWithWriter(infra::ConstructBin().Value<uint8_t>(channel == services::SesameChannel::red ? 3 : 5).Value<infra::LittleEndian<uint16_t>>(releasedSize).Vector());
             });
     }
 
@@ -137,7 +137,7 @@ public:
     {
         EXPECT_CALL(base, RequestSendMessage(size)).WillOnce([this, expected, channel](uint16_t size)
             {
-                SendMessageStreamAvailableWithWriter(infra::ConstructBin().Value<uint8_t>(channel == services::SesameChannel::red ? 4 : 5)(expected).Vector());
+                SendMessageStreamAvailableWithWriter(infra::ConstructBin().Value<uint8_t>(channel == services::SesameChannel::red ? 4 : 6)(expected).Vector());
             });
     }
 
@@ -224,6 +224,52 @@ TEST_F(SesameWindowedTestDouble, send_blue_message_after_initialized)
             stream << infra::MakeRange(data);
         });
     communication->RequestSendMessage(4, services::SesameChannel::blue);
+}
+
+TEST_F(SesameWindowedTestDouble, red_message_does_not_consume_blue_window)
+{
+    ReceiveInitResponse(24);
+
+    ExpectRequestSendMessageForMessage(7, { 1, 2, 3, 4, 5, 6 });
+    ExpectSendMessageStreamAvailable({ 1, 2, 3, 4, 5, 6 });
+    communication->RequestSendMessage(6, services::SesameChannel::red);
+
+    ExpectRequestSendMessageForMessage(7, { 1, 2, 3, 4, 5, 6 });
+    ExpectSendMessageStreamAvailable({ 1, 2, 3, 4, 5, 6 });
+    communication->RequestSendMessage(6, services::SesameChannel::red);
+
+    ExpectRequestSendMessageForMessage(7, { 5, 6, 7, 8, 9, 10 }, services::SesameChannel::blue);
+    EXPECT_CALL(observer, SendMessageStreamAvailable(testing::_, services::SesameChannel::blue)).WillOnce([](infra::SharedPtr<infra::StreamWriter>&& writer, [[maybe_unused]] services::SesameChannel channel)
+        {
+            infra::DataOutputStream::WithErrorPolicy stream(*writer);
+            const std::vector<uint8_t>& data = { 5, 6, 7, 8, 9, 10 };
+            stream << infra::MakeRange(data);
+        });
+    communication->RequestSendMessage(6, services::SesameChannel::blue);
+}
+
+TEST_F(SesameWindowedTestDouble, blue_release_increases_only_blue_window)
+{
+    ReceiveInitResponse(24);
+
+    ExpectRequestSendMessageForMessage(7, { 1, 2, 3, 4, 5, 6 });
+    ExpectSendMessageStreamAvailable({ 1, 2, 3, 4, 5, 6 });
+    communication->RequestSendMessage(6, services::SesameChannel::red);
+
+    ExpectRequestSendMessageForMessage(7, { 1, 2, 3, 4, 5, 6 });
+    ExpectSendMessageStreamAvailable({ 1, 2, 3, 4, 5, 6 });
+    communication->RequestSendMessage(6, services::SesameChannel::red);
+
+    ReceiveReleaseWindow(7, services::SesameChannel::blue);
+
+    ExpectRequestSendMessageForMessage(7, { 5, 6, 7, 8, 9, 10 }, services::SesameChannel::blue);
+    EXPECT_CALL(observer, SendMessageStreamAvailable(testing::_, services::SesameChannel::blue)).WillOnce([](infra::SharedPtr<infra::StreamWriter>&& writer, [[maybe_unused]] services::SesameChannel channel)
+        {
+            infra::DataOutputStream::WithErrorPolicy stream(*writer);
+            const std::vector<uint8_t>& data = { 5, 6, 7, 8, 9, 10 };
+            stream << infra::MakeRange(data);
+        });
+    communication->RequestSendMessage(6, services::SesameChannel::blue);
 }
 
 TEST_F(SesameWindowedTestDouble, message_waits_until_window_is_freed)
@@ -326,7 +372,22 @@ TEST_F(SesameWindowedTestDouble, receive_blue_message_after_initialized)
             stream >> infra::ByteRange(reinterpret_cast<uint8_t*>(text.data()), reinterpret_cast<uint8_t*>(text.data() + text.size()));
             EXPECT_THAT(text, testing::Eq("abcd"));
         });
-    ExpectRequestSendMessageForReleaseWindow(14);
+    ReceiveMessageOnChannel(services::SesameChannel::blue, "abcd");
+}
+
+TEST_F(SesameWindowedTestDouble, blue_message_credit_is_released_on_blue)
+{
+    ReceiveInitResponse(26);
+
+    EXPECT_CALL(observer, ReceivedMessage(testing::_, services::SesameChannel::blue)).Times(2).WillRepeatedly([](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, [[maybe_unused]] services::SesameChannel channel)
+        {
+            infra::DataInputStream::WithErrorPolicy stream(*reader);
+            std::string text(stream.Available(), 0);
+            stream >> infra::ByteRange(reinterpret_cast<uint8_t*>(text.data()), reinterpret_cast<uint8_t*>(text.data() + text.size()));
+            EXPECT_THAT(text, testing::Eq("abcd"));
+        });
+    ReceiveMessageOnChannel(services::SesameChannel::blue, "abcd");
+    ExpectRequestSendMessageForReleaseWindow(14, services::SesameChannel::blue);
     ReceiveMessageOnChannel(services::SesameChannel::blue, "abcd");
 }
 

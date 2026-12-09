@@ -486,7 +486,7 @@ namespace application
             });
     }
 
-    void Console::ServiceDone()
+    void Console::ServiceDone([[maybe_unused]] services::EchoChannel channel)
     {
         serviceBusy = false;
     }
@@ -496,7 +496,7 @@ namespace application
         LOG_AND_ABORT_NOT_IMPLEMENTED();
     }
 
-    services::MethodSerializerFactory& Console::SerializerFactory()
+    services::MethodSerializerFactory& Console::SerializerFactory([[maybe_unused]] services::EchoChannel channel)
     {
         return serializerFactory;
     }

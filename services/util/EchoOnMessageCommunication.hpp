@@ -20,7 +20,7 @@ namespace services
 
     protected:
         // Implementation of EchoOnStreams
-        void RequestSendStream(std::size_t size) override;
+        void RequestSendStream(std::size_t size, EchoChannel channel) override;
     };
 }
 

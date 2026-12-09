@@ -196,6 +196,30 @@ TEST_F(SesameSecuredChannelTest, same_message_on_red_and_blue_is_encrypted_diffe
     EXPECT_NE(red, blue);
 }
 
+TEST_F(SesameSecuredChannelTest, pending_requests_keep_their_own_writer_sizes)
+{
+    constexpr auto red = services::SesameChannel::red;
+    constexpr auto blue = services::SesameChannel::blue;
+    std::vector<uint8_t> data;
+
+    EXPECT_CALL(lower, MaxSendMessageSize()).Times(2).WillRepeatedly(testing::Return(100));
+    EXPECT_CALL(lower, RequestSendMessage(20, red));
+    EXPECT_CALL(lower, RequestSendMessage(24, blue));
+    upper.Subject().RequestSendMessage(4, red);
+    upper.Subject().RequestSendMessage(8, blue);
+
+    EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_, red)).WillOnce([](infra::SharedPtr<infra::StreamWriter>&& writer, services::SesameChannel)
+        {
+            EXPECT_THAT(writer->Available(), testing::Eq(4u));
+        });
+    EXPECT_CALL(upper, SendMessageStreamAvailable(testing::_, blue)).WillOnce([](infra::SharedPtr<infra::StreamWriter>&& writer, services::SesameChannel)
+        {
+            EXPECT_THAT(writer->Available(), testing::Eq(8u));
+        });
+    lower.GetObserver().SendMessageStreamAvailable(writer.Emplace(data), red);
+    lower.GetObserver().SendMessageStreamAvailable(writer.Emplace(data), blue);
+}
+
 TEST_F(SesameSecuredChannelTest, messages_of_different_channels_are_decrypted_when_received_out_of_order)
 {
     auto red1 = SendOn("abcd", services::SesameChannel::red);

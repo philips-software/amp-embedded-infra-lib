@@ -1,6 +1,7 @@
 #include "services/util/EchoOnSesame.hpp"
-#include "infra/syntax/ProtoParser.hpp"
 #include "infra/util/ReallyAssert.hpp"
+#include <algorithm>
+#include <utility>
 
 namespace services
 {
@@ -26,16 +27,18 @@ namespace services
         , SesameObserver(subject)
     {}
 
+    EchoOnSesame::EchoOnSesame(Sesame& subject, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoErrorPolicy& errorPolicy)
+        : EchoOnStreams(redSerializerFactory, blueSerializerFactory, errorPolicy)
+        , SesameObserver(subject)
+    {}
+
     void EchoOnSesame::Reset()
     {
         resetting = true;
         EchoOnStreams::Reset();
-        pendingReader = nullptr;
-        pendingChannel.reset();
-        receivingChannel.reset();
         initialized = false;
-        requestedSize.reset();
-        requestedChannel = SesameChannel::red;
+        for (auto& requestedSize : requestedSizes)
+            requestedSize.reset();
 
         infra::Subject<EchoInitializationObserver>::NotifyObservers([](auto& observer)
             {
@@ -46,27 +49,9 @@ namespace services
         resetting = false;
     }
 
-    void EchoOnSesame::ServiceDone()
-    {
-        EchoOnStreams::ServiceDone();
-
-        if (!HasIncompleteMessage())
-        {
-            receivingChannel.reset();
-
-            if (pendingChannel != std::nullopt)
-            {
-                auto reader = std::move(pendingReader);
-                pendingReader = nullptr;
-                auto channel = *pendingChannel;
-                pendingChannel.reset();
-                ReceivedMessage(std::move(reader), channel);
-            }
-        }
-    }
-
     void EchoOnSesame::Initialized()
     {
+        SesameObserver::Subject().ResetReading();
         EchoOnStreams::Initialized();
 
         infra::Subject<EchoInitializationObserver>::NotifyObservers([](auto& observer)
@@ -76,85 +61,36 @@ namespace services
 
         initialized = true;
 
-        if (requestedSize != std::nullopt)
-            RequestSendStream(*std::exchange(requestedSize, std::nullopt));
+        for (auto channel : { EchoChannel::red, EchoChannel::blue })
+        {
+            auto& requestedSize = requestedSizes[static_cast<std::size_t>(channel)];
+            if (requestedSize != std::nullopt)
+                RequestSendStream(*std::exchange(requestedSize, std::nullopt), channel);
+        }
     }
 
-    void EchoOnSesame::SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer, [[maybe_unused]] SesameChannel channel)
+    void EchoOnSesame::SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer, SesameChannel channel)
     {
-        EchoOnStreams::SendStreamAvailable(std::move(writer));
+        EchoOnStreams::SendStreamAvailable(std::move(writer), ToEchoChannel(channel));
     }
 
     void EchoOnSesame::ReceivedMessage(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, SesameChannel channel)
     {
-        if (resetting)
-            return;
-
-        if (HasIncompleteMessage() && receivingChannel != channel)
-        {
-            really_assert(pendingReader == nullptr);
-            pendingReader = std::move(reader);
-            pendingChannel = channel;
-            return;
-        }
-
-        if (receivingChannel == channel || ReceiveOnConfiguredChannel(*reader, channel))
-            DataReceived(std::move(reader));
+        if (!resetting)
+            DataReceived(std::move(reader), ToEchoChannel(channel));
     }
 
-    void EchoOnSesame::RequestSendStream(std::size_t size)
+    void EchoOnSesame::RequestSendStream(std::size_t size, EchoChannel channel)
     {
         if (initialized)
-            SesameObserver::Subject().RequestSendMessage(std::min(size, SesameObserver::Subject().MaxSendMessageSize()), requestedChannel);
+            SesameObserver::Subject().RequestSendMessage(std::min(size, SesameObserver::Subject().MaxSendMessageSize()), ToSesameChannel(channel));
         else
-            // Before initialization, the maximum window advertised is not yet known, so postpone the RequestSendMessage until initialized
-            requestedSize = size;
+            requestedSizes[static_cast<std::size_t>(channel)] = size;
     }
 
     void EchoOnSesame::ResetReading()
     {
         SesameObserver::Subject().ResetReading();
         EchoOnStreams::ResetReading();
-    }
-
-    void EchoOnSesame::SendingProxySelected(ServiceProxy& proxy)
-    {
-        requestedChannel = ToSesameChannel(proxy.Channel());
-    }
-
-    bool EchoOnSesame::ReceiveOnConfiguredChannel(infra::StreamReaderWithRewinding& reader, SesameChannel channel)
-    {
-        auto marker = reader.ConstructSaveMarker();
-        infra::DataInputStream::WithErrorPolicy stream(reader, infra::softFail);
-        infra::StreamErrorPolicy formatErrorPolicy(infra::softFail);
-        infra::ProtoParser parser(stream, formatErrorPolicy);
-        auto serviceId = static_cast<uint32_t>(parser.GetVarInt());
-        reader.Rewind(marker);
-
-        if (stream.Failed() || formatErrorPolicy.Failed())
-        {
-            receivingChannel = channel;
-            return true;
-        }
-
-        Service* configuredService = nullptr;
-        static_cast<services::Echo&>(*this).NotifyObservers([serviceId, &configuredService](auto& service)
-            {
-                if (service.AcceptsService(serviceId))
-                {
-                    configuredService = &service;
-                    return true;
-                }
-
-                return false;
-            });
-
-        auto configuredChannel = configuredService == nullptr ? ToEchoChannel(channel) : configuredService->Channel();
-        auto onConfiguredChannel = configuredChannel == ToEchoChannel(channel);
-
-        if (onConfiguredChannel)
-            receivingChannel = channel;
-
-        return onConfiguredChannel;
     }
 }

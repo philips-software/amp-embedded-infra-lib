@@ -49,14 +49,15 @@ for details.
 == SESAME layer Windowed
 
 Using the Windowed layer, both sides of the communication notify and update their peer of
-available window size. A peer can only send packets up to the available window. Five
-packet types are defined:
+available window size. Red and blue each have an independent window. A peer can only send
+packets on a channel up to the available window for that channel. Six packet types are defined:
 
 1. Init
 2. InitResponse
-3. ReleaseWindow
+3. ReleaseWindowRed
 4. MessageRed
-5. MessageBlue
+5. ReleaseWindowBlue
+6. MessageBlue
 
 === Init
 
@@ -107,16 +108,19 @@ COBS layer (1 for the COBS overhead byte, one for the terminating 0).
 
 Similar to the `Init` packet, the `InitResponse` packet may contain extra information.
 
-=== ReleaseWindow
+=== ReleaseWindowRed and ReleaseWindowBlue
 
 When a host has processed incoming packets, and therefore frees up buffer space,
-it advertises the freed up space using the `ReleaseWindow` packet. The `ReleaseWindow` packet
+it advertises the freed up space using the `ReleaseWindowRed` or `ReleaseWindowBlue` packet.
+Each release packet updates only its channel's window. The packet
 has one 16-bit unsigned parameter `size` encoded in little endian which specifies the amount of bytes in the buffer
 freed up in addition to already known free space.
 
-.ReleaseWindow packet
+.ReleaseWindowRed packet
 [bytefield]
 ----
+
+`ReleaseWindowBlue` uses identifier `5`; `ReleaseWindowRed` uses identifier `3`.
 (def boxes-per-row 3)
 (draw-column-headers)
 (draw-box 3)
@@ -125,7 +129,7 @@ freed up in addition to already known free space.
 
 === MessageRed and MessageBlue
 
-Data sent by higher protocol layers are sent by `MessageRed` (`identifier 4`) and `MessageBlue` (`identifier 5`) packets. Each message packet consumes a window
+Data sent by higher protocol layers are sent by `MessageRed` (`identifier 4`) and `MessageBlue` (`identifier 6`) packets. Each message packet consumes its channel's window
 amount equal to the size of that packet plus the COBS overhead of that specific packet, plus
 its terminating 0.
 
@@ -134,7 +138,7 @@ its terminating 0.
 ----
 (def boxes-per-row 8)
 (draw-column-headers)
-(draw-box "4 or 5")
+(draw-box "4 or 6")
 (draw-gap "message")
 (draw-bottom)
 ----
@@ -143,9 +147,9 @@ its terminating 0.
 
 When implementing the Window layer, there are a few considerations:
 
-1. In order to avoid continuous exchanges of `ReleaseWindow` packets, hosts should only release
-window sizes bigger than 5. When determining the buffer size needed to exchange packets, the
-size of the biggest packet should be increased by 5 to accommodate for a `ReleaseWindow` packet.
+1. In order to avoid continuous exchanges of release packets, hosts should only release
+window sizes bigger than 5 on each channel. When determining the buffer size needed to exchange packets, the
+size of the biggest packet should be increased by 5 to accommodate for a release packet for that channel.
 2. A sender should only send a message when enough window remains to also send a a `ReleaseWindow`
 packet. Otherwise, if both peers consume each other's window, the protocol would enter a deadlock
 since neither peer is allowed to send a `ReleaseWindow` packet.
@@ -288,7 +292,7 @@ Windowed <- Application : Message\n12 34 56 78
 COBS <- Windowed : Message\n03 12 34 56 78
 [<- COBS : 06 03 12 34 56 78 00
 [-> COBS : 03 03 07 01 00
-COBS -> Windowed : ReleaseWindow\n03 07 00
+COBS -> Windowed : ReleaseWindowRed\n03 07 00
 @enduml
 ----
 

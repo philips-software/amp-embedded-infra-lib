@@ -22,9 +22,10 @@ namespace services
         {
             init = 1,
             initResponse,
-            releaseWindow,
+            releaseWindowRed,
             messageRed = 4,
-            messageBlue = 5
+            releaseWindowBlue = 5,
+            messageBlue = 6
         };
 
         struct PacketInit
@@ -45,9 +46,9 @@ namespace services
 
         struct PacketReleaseWindow
         {
-            explicit PacketReleaseWindow(uint16_t window);
+            PacketReleaseWindow(Operation operation, uint16_t window);
 
-            Operation operation = Operation::releaseWindow;
+            Operation operation;
             infra::Aligned<uint8_t, infra::LittleEndian<uint16_t>> window;
         };
 
@@ -77,13 +78,13 @@ namespace services
     protected:
         virtual void ReceivedInit(uint16_t newWindow);
         virtual void ReceivedInitResponse(uint16_t newWindow);
-        virtual void ReceivedReleaseWindow(uint16_t oldWindow, uint16_t newWindow);
+        virtual void ReceivedReleaseWindow(SesameChannel channel, uint16_t oldWindow, uint16_t newWindow);
         virtual void ForwardingReceivedMessage(infra::StreamReaderWithRewinding& reader);
         virtual void SendingInit(uint16_t newWindow);
         virtual void SendingInitResponse(uint16_t newWindow);
-        virtual void SendingReleaseWindow(uint16_t deltaWindow);
+        virtual void SendingReleaseWindow(SesameChannel channel, uint16_t deltaWindow);
         virtual void SendingMessage(infra::StreamWriter& writer, SesameChannel channel);
-        virtual void SettingOperational(std::optional<std::size_t> requestedSize, uint16_t releasedWindow, uint16_t otherWindow);
+        virtual void SettingOperational(SesameChannel channel, std::optional<std::size_t> requestedSize, uint16_t releasedWindow, uint16_t otherWindow);
 
     private:
         // Implementation of SesameEncodedObserver
@@ -99,9 +100,10 @@ namespace services
         void ReceivedInitialize();
         static Operation ToMessageOperation(SesameChannel channel);
         static SesameChannel ToChannel(Operation operation);
+        static Operation ToReleaseWindowOperation(SesameChannel channel);
         Channel& ChannelFor(SesameChannel channel);
         const Channel& ChannelFor(SesameChannel channel) const;
-        uint16_t ReleasedWindow() const;
+        uint16_t ReleasedWindow(SesameChannel channel) const;
         void SaveReceivedMessage(infra::StreamReader& reader, std::size_t encodedSize, Channel& channelAdministration);
         void TryForwardReceivedMessage(Channel& channelAdministration, SesameChannel channel);
         void ForwardReceivedMessage(Channel& channelAdministration, SesameChannel channel, uint16_t encodedSize);
@@ -127,7 +129,9 @@ namespace services
             uint16_t currentReceiveMessageSize = 0;
             std::optional<infra::LimitedStreamReaderWithRewinding::WithInput<infra::BoundedDequeInputStreamReader>> currentReceiveMessageReader;
             infra::AccessedBySharedPtr readerAccess;
+            uint16_t otherAvailableWindow = 0;
             uint16_t releasedWindow = 0;
+            uint16_t controlReleasedWindow = 0;
             std::optional<std::size_t> requestedSendMessageSize;
         };
 
@@ -165,6 +169,7 @@ namespace services
 
             void Request() override;
             void SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer) override;
+            void MessageSent(std::size_t encodedSize) override;
         };
 
         class StateOperational
@@ -195,10 +200,14 @@ namespace services
             : public State
         {
         public:
-            explicit StateSendingReleaseWindow(SesameWindowed& communication);
+            StateSendingReleaseWindow(SesameWindowed& communication, SesameChannel channel);
 
             void Request() override;
             void SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer) override;
+            void MessageSent(std::size_t encodedSize) override;
+
+        private:
+            SesameChannel channel;
         };
 
     private:
@@ -210,13 +219,12 @@ namespace services
         const uint16_t releaseWindowSize;
         bool initialized{ false };
         bool sentInitResponse{ false };
-        uint16_t otherAvailableWindow{ 0 };
         uint16_t maxUsableBufferSize{ 0 };
-        uint16_t controlReleasedWindow{ 0 };
         bool requestingInitialization{ false };
         bool sendInitResponse{ false };
         bool sending{ false };
         SesameChannel requestedSendMessageChannel{ SesameChannel::red };
+        SesameChannel nextSendMessageChannel{ SesameChannel::red };
         infra::PolymorphicVariant<State, StateSendingInit, StateSendingInitResponse, StateOperational, StateSendingMessage, StateSendingReleaseWindow> state;
     };
 

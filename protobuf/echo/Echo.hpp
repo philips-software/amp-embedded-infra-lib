@@ -89,9 +89,9 @@ namespace services
     {
     public:
         virtual void RequestSend(ServiceProxy& serviceProxy) = 0;
-        virtual void ServiceDone() = 0;
+        virtual void ServiceDone(EchoChannel channel) = 0;
         virtual void CancelRequestSend(ServiceProxy& serviceProxy) = 0;
-        virtual services::MethodSerializerFactory& SerializerFactory() = 0;
+        virtual services::MethodSerializerFactory& SerializerFactory(EchoChannel channel) = 0;
         virtual void SetPolicy(EchoPolicy& policy) = 0;
     };
 

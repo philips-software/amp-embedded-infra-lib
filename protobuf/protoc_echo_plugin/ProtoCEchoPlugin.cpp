@@ -1326,14 +1326,14 @@ namespace application
                     PrintMethodCaseWithParameter(method, printer);
                 else
                     printer.Print(R"(    case id$name$:
-        return Rpc().SerializerFactory().MakeDeserializer<services::EmptyMessage>(infra::Function<void()>([this]() { $name$(); }));
+        return Rpc().SerializerFactory(Channel()).MakeDeserializer<services::EmptyMessage>(infra::Function<void()>([this]() { $name$(); }));
 )",
                         "name", method.name);
             }
 
             printer.Print(R"(    default:
         errorPolicy.MethodNotFound(serviceId, methodId);
-        return Rpc().SerializerFactory().MakeDummyDeserializer(Rpc());
+        return Rpc().SerializerFactory(Channel()).MakeDummyDeserializer(Rpc(), Channel());
 )");
 
             printer.Print("}\n");
@@ -1345,7 +1345,7 @@ namespace application
     void ServiceGenerator::PrintMethodCaseWithParameter(const EchoMethod& method, google::protobuf::io::Printer& printer) const
     {
         printer.Print(R"(    case id$name$:
-        return Rpc().SerializerFactory().MakeDeserializer<$argument$)",
+        return Rpc().SerializerFactory(Channel()).MakeDeserializer<$argument$)",
             "name", method.name, "argument", method.parameter->qualifiedName);
 
         for (auto& field : method.parameter->fields)
@@ -1411,7 +1411,7 @@ namespace application
 
             if (method.parameter != nullptr)
             {
-                printer.Print(R"(auto serializer = Rpc().SerializerFactory().MakeSerializer<$type$)", "type", method.parameter->qualifiedName);
+                printer.Print(R"(auto serializer = Rpc().SerializerFactory(Channel()).MakeSerializer<$type$)", "type", method.parameter->qualifiedName);
 
                 for (auto& field : method.parameter->fields)
                 {
@@ -1422,7 +1422,7 @@ namespace application
                 }
             }
             else
-                printer.Print(R"(auto serializer = Rpc().SerializerFactory().MakeSerializer<services::EmptyMessage)");
+                printer.Print(R"(auto serializer = Rpc().SerializerFactory(Channel()).MakeSerializer<services::EmptyMessage)");
 
             printer.Print(">(serviceId, $methodId$", "methodId", absl::StrCat(method.methodId));
 

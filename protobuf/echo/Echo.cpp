@@ -5,7 +5,7 @@ namespace services
 {
     void Service::MethodDone()
     {
-        Rpc().ServiceDone();
+        Rpc().ServiceDone(Channel());
     }
 
     Service::Service(Echo& echo, EchoChannel channel)

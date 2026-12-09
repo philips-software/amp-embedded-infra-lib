@@ -115,7 +115,7 @@ namespace services
     void SesameSecured::RequestSendMessage(std::size_t size, SesameChannel channel)
     {
         really_assert(size <= MaxSendMessageSize());
-        requestedSendSize = size;
+        requestedSendSizes[static_cast<std::size_t>(channel)] = size;
         SesameObserver::Subject().RequestSendMessage(size + blockSize, channel);
     }
 
@@ -138,7 +138,7 @@ namespace services
     {
         sendWriter = std::move(writer);
         sendChannel = channel;
-        GetObserver().SendMessageStreamAvailable(sendBufferWriter.Emplace(std::in_place, sendBuffer, requestedSendSize), channel);
+        GetObserver().SendMessageStreamAvailable(sendBufferWriter.Emplace(std::in_place, sendBuffer, requestedSendSizes[static_cast<std::size_t>(channel)]), channel);
     }
 
     void SesameSecured::ReceivedMessage(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, SesameChannel channel)

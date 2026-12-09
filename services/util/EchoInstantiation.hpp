@@ -34,7 +34,7 @@ namespace main_
         template<std::size_t MessageSize, uint8_t SplitBuffers = 2>
         struct WithMessageSize;
 
-        EchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& serializerFactory);
+        EchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory);
 
         void Reset();
 
@@ -50,8 +50,8 @@ namespace main_
         : private Sesame::Storage<MessageSize, SplitBuffers>
         , EchoOnSesame
     {
-        WithMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& serializerFactory)
-            : EchoOnSesame(static_cast<Sesame::StorageBase&>(*this), serialCommunication, serializerFactory)
+        WithMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory)
+            : EchoOnSesame(static_cast<Sesame::StorageBase&>(*this), serialCommunication, redSerializerFactory, blueSerializerFactory)
         {}
     };
 
@@ -70,9 +70,10 @@ namespace main_
         }
 
         hal::UartGeneric uart;
-        services::MethodSerializerFactory::OnHeap serializerFactory;
+        services::MethodSerializerFactory::OnHeap redSerializerFactory;
+        services::MethodSerializerFactory::OnHeap blueSerializerFactory;
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<MessageSize> bufferedSerial{ uart };
-        main_::EchoOnSesame::WithMessageSize<MessageSize, SplitBuffers> echoOnSesame{ this->bufferedSerial, this->serializerFactory };
+        main_::EchoOnSesame::WithMessageSize<MessageSize, SplitBuffers> echoOnSesame{ this->bufferedSerial, this->redSerializerFactory, this->blueSerializerFactory };
 
         services::Echo& echo{ echoOnSesame.echo };
     };
@@ -131,9 +132,9 @@ namespace main_
     template<std::size_t MessageSize, std::size_t MaxServices, uint8_t SplitBuffers = 2>
     struct EchoForwarderToSesame
     {
-        EchoForwarderToSesame(services::Echo& from, hal::SerialCommunication& toSerial, services::MethodSerializerFactory& serializerFactory)
+        EchoForwarderToSesame(services::Echo& from, hal::SerialCommunication& toSerial, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory)
             : bufferedSerial(toSerial)
-            , to(bufferedSerial, serializerFactory)
+            , to(bufferedSerial, redSerializerFactory, blueSerializerFactory)
             , echoForwarder(from, to.echo)
         {}
 

@@ -16,11 +16,13 @@ namespace
 
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<LeftSize> leftSerial{ serial.Server() };
         services::MethodSerializerFactory::OnHeap leftSerializerFactory;
-        main_::EchoOnSesame::WithMessageSize<LeftSize, 2> leftEcho{ leftSerial, leftSerializerFactory };
+        services::MethodSerializerFactory::OnHeap leftBlueSerializerFactory;
+        main_::EchoOnSesame::WithMessageSize<LeftSize, 2> leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory };
 
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<RightSize> rightSerial{ serial.Client() };
         services::MethodSerializerFactory::OnHeap rightSerializerFactory;
-        main_::EchoOnSesame::WithMessageSize<RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory };
+        services::MethodSerializerFactory::OnHeap rightBlueSerializerFactory;
+        main_::EchoOnSesame::WithMessageSize<RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory };
     };
 }
 

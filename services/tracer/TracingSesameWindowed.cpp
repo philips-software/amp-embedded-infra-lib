@@ -17,9 +17,9 @@ namespace services
         tracer.Trace() << "SesameWindowed::ReceivedInitResponse newWindow: " << newWindow;
     }
 
-    void TracingSesameWindowed::ReceivedReleaseWindow(uint16_t oldWindow, uint16_t newWindow)
+    void TracingSesameWindowed::ReceivedReleaseWindow(SesameChannel channel, uint16_t oldWindow, uint16_t newWindow)
     {
-        tracer.Trace() << "SesameWindowed::ReceivedReleaseWindow from " << oldWindow << " to " << newWindow;
+        tracer.Trace() << "SesameWindowed::ReceivedReleaseWindow channel: " << (channel == SesameChannel::red ? "red" : "blue") << " from " << oldWindow << " to " << newWindow;
     }
 
     void TracingSesameWindowed::ForwardingReceivedMessage(infra::StreamReaderWithRewinding& reader)
@@ -46,9 +46,9 @@ namespace services
         tracer.Trace() << "SesameWindowed::SendingInitResponse newWindow: " << newWindow;
     }
 
-    void TracingSesameWindowed::SendingReleaseWindow(uint16_t deltaWindow)
+    void TracingSesameWindowed::SendingReleaseWindow(SesameChannel channel, uint16_t deltaWindow)
     {
-        tracer.Trace() << "SesameWindowed::SendingReleaseWindow deltaWindow: " << deltaWindow;
+        tracer.Trace() << "SesameWindowed::SendingReleaseWindow channel: " << (channel == SesameChannel::red ? "red" : "blue") << " deltaWindow: " << deltaWindow;
     }
 
     void TracingSesameWindowed::SendingMessage([[maybe_unused]] infra::StreamWriter& writer, SesameChannel channel)
@@ -56,9 +56,9 @@ namespace services
         tracer.Trace() << "SesameWindowed::SendingMessage channel: " << (channel == SesameChannel::red ? "red" : "blue");
     }
 
-    void TracingSesameWindowed::SettingOperational(std::optional<std::size_t> requestedSize, uint16_t releasedWindow, uint16_t otherWindow)
+    void TracingSesameWindowed::SettingOperational(SesameChannel channel, std::optional<std::size_t> requestedSize, uint16_t releasedWindow, uint16_t otherWindow)
     {
-        tracer.Trace() << "SesameWindowed::SettingOperational requestedSize: ";
+        tracer.Trace() << "SesameWindowed::SettingOperational channel: " << (channel == SesameChannel::red ? "red" : "blue") << " requestedSize: ";
         if (requestedSize)
             tracer.Continue() << *requestedSize;
         else

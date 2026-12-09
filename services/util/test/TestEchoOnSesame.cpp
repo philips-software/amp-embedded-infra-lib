@@ -43,13 +43,13 @@ protected:
     infra::SharedPtr<services::MethodDeserializer> StartMethod(uint32_t serviceId, uint32_t methodId, uint32_t size, const services::EchoErrorPolicy& errorPolicy) override
     {
         if (methodId == idNoParameter)
-            return Rpc().SerializerFactory().MakeDeserializer<services::EmptyMessage>(infra::Function<void()>([this]()
+            return Rpc().SerializerFactory(Channel()).MakeDeserializer<services::EmptyMessage>(infra::Function<void()>([this]()
                 {
                     NoParameter();
                 }));
 
         errorPolicy.MethodNotFound(serviceId, methodId);
-        return Rpc().SerializerFactory().MakeDummyDeserializer(Rpc());
+        return Rpc().SerializerFactory(Channel()).MakeDummyDeserializer(Rpc(), Channel());
     }
 
 private:
@@ -73,9 +73,10 @@ public:
     }
 
     services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy> serializerFactory;
+    services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy> blueSerializerFactory;
     testing::StrictMock<services::EchoErrorPolicyMock> errorPolicy;
     testing::StrictMock<services::SesameMock> sesame;
-    services::EchoOnSesame echo{ sesame, serializerFactory, errorPolicy };
+    services::EchoOnSesame echo{ sesame, serializerFactory, blueSerializerFactory, errorPolicy };
 
     services::ServiceStubProxy serviceProxy{ echo };
     testing::StrictMock<services::ServiceStub> service{ echo };
@@ -276,7 +277,7 @@ TEST_F(EchoOnSesameTest, split_blue_service_method_bytes_is_invoked)
     ReceiveMessageOnChannel(infra::ConstructBin()({ 3, 4 }).Range(), services::SesameChannel::blue);
 }
 
-TEST_F(EchoOnSesameTest, red_message_waits_until_incomplete_blue_message_is_received)
+TEST_F(EchoOnSesameTest, incomplete_blue_message_does_not_block_red_message)
 {
     service.SetChannel(services::EchoChannel::blue);
     testing::StrictMock<TestService2Mock> redService{ echo };
@@ -284,15 +285,15 @@ TEST_F(EchoOnSesameTest, red_message_waits_until_incomplete_blue_message_is_rece
     const std::array<uint8_t, 2> blueLastPart{ 3, 4 };
 
     testing::InSequence sequence;
+    EXPECT_CALL(redService, NoParameter()).WillOnce(testing::Invoke([&redService]()
+        {
+            redService.MethodDone();
+        }));
     EXPECT_CALL(service, MethodBytes(testing::_)).WillOnce(testing::Invoke([this](const infra::BoundedVector<uint8_t>& v)
         {
             const infra::BoundedVector<uint8_t>::WithMaxSize<4> bytes{ { 1, 2, 3, 4 } };
             EXPECT_THAT(v, testing::Eq(bytes));
             service.MethodDone();
-        }));
-    EXPECT_CALL(redService, NoParameter()).WillOnce(testing::Invoke([&redService]()
-        {
-            redService.MethodDone();
         }));
 
     sesame.GetObserver().ReceivedMessage(blueReader.Emplace(infra::MakeRange(blueFirstPart)), services::SesameChannel::blue);

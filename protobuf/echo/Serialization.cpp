@@ -3,8 +3,9 @@
 
 namespace services
 {
-    MethodDeserializerDummy::MethodDeserializerDummy(Echo& echo)
+    MethodDeserializerDummy::MethodDeserializerDummy(Echo& echo, EchoChannel channel)
         : echo(echo)
+        , channel(channel)
     {}
 
     void MethodDeserializerDummy::MethodContents(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
@@ -15,7 +16,7 @@ namespace services
 
     void MethodDeserializerDummy::ExecuteMethod()
     {
-        echo.ServiceDone();
+        echo.ServiceDone(channel);
     }
 
     bool MethodDeserializerDummy::Failed() const
@@ -23,12 +24,12 @@ namespace services
         return false;
     }
 
-    infra::SharedPtr<MethodDeserializer> MethodSerializerFactory::MakeDummyDeserializer(Echo& echo)
+    infra::SharedPtr<MethodDeserializer> MethodSerializerFactory::MakeDummyDeserializer(Echo& echo, EchoChannel channel)
     {
         using Deserializer = MethodDeserializerDummy;
 
         auto memory = DeserializerMemory(sizeof(Deserializer));
-        auto deserializer = new (memory->begin()) Deserializer(echo);
+        auto deserializer = new (memory->begin()) Deserializer(echo, channel);
         return infra::MakeContainedSharedObject(*deserializer, memory);
     }
 

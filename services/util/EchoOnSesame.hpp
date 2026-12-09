@@ -3,6 +3,7 @@
 
 #include "protobuf/echo/EchoOnStreams.hpp"
 #include "services/util/Sesame.hpp"
+#include <array>
 
 namespace services
 {
@@ -13,31 +14,20 @@ namespace services
     {
     public:
         EchoOnSesame(Sesame& subject, services::MethodSerializerFactory& serializerFactory, const EchoErrorPolicy& errorPolicy = echoErrorPolicyAbortOnMessageFormatError);
+        EchoOnSesame(Sesame& subject, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoErrorPolicy& errorPolicy = echoErrorPolicyAbortOnMessageFormatError);
 
         void Reset() override;
-        void ServiceDone() override;
 
-        // Implementation of SesameObserver
         void Initialized() override;
         void SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer, SesameChannel channel) override;
         void ReceivedMessage(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, SesameChannel channel) override;
 
     protected:
-        // Implementation of EchoOnStreams
-        void RequestSendStream(std::size_t size) override;
+        void RequestSendStream(std::size_t size, EchoChannel channel) override;
         void ResetReading() override;
-        void SendingProxySelected(ServiceProxy& proxy) override;
 
     private:
-        bool ReceiveOnConfiguredChannel(infra::StreamReaderWithRewinding& reader, SesameChannel channel);
-        void ProcessMessage();
-
-    private:
-        std::optional<std::size_t> requestedSize;
-        SesameChannel requestedChannel = SesameChannel::red;
-        std::optional<SesameChannel> receivingChannel;
-        infra::SharedPtr<infra::StreamReaderWithRewinding> pendingReader;
-        std::optional<SesameChannel> pendingChannel;
+        std::array<std::optional<std::size_t>, 2> requestedSizes;
         bool initialized = false;
         bool resetting = false;
     };

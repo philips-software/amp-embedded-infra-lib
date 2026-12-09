@@ -78,23 +78,23 @@ namespace services
         switch (methodId)
         {
             case idMethod:
-                return Rpc().SerializerFactory().MakeDeserializer<Message, uint32_t>(infra::Function<void(uint32_t)>([this](uint32_t v)
+                return Rpc().SerializerFactory(Channel()).MakeDeserializer<Message, uint32_t>(infra::Function<void(uint32_t)>([this](uint32_t v)
                     {
                         Method(v);
                     }));
             case idMethodNoParameter:
-                return Rpc().SerializerFactory().MakeDeserializer<EmptyMessage>(infra::Function<void()>([this]()
+                return Rpc().SerializerFactory(Channel()).MakeDeserializer<EmptyMessage>(infra::Function<void()>([this]()
                     {
                         MethodNoParameter();
                     }));
             case idMethodBytes:
-                return Rpc().SerializerFactory().MakeDeserializer<MessageBytes, const infra::BoundedVector<uint8_t>&>(infra::Function<void(const infra::BoundedVector<uint8_t>&)>([this](const infra::BoundedVector<uint8_t>& v)
+                return Rpc().SerializerFactory(Channel()).MakeDeserializer<MessageBytes, const infra::BoundedVector<uint8_t>&>(infra::Function<void(const infra::BoundedVector<uint8_t>&)>([this](const infra::BoundedVector<uint8_t>& v)
                     {
                         MethodBytes(v);
                     }));
             default:
                 errorPolicy.MethodNotFound(serviceId, methodId);
-                return Rpc().SerializerFactory().MakeDummyDeserializer(Rpc());
+                return Rpc().SerializerFactory(Channel()).MakeDummyDeserializer(Rpc(), Channel());
         }
     }
 
@@ -104,25 +104,25 @@ namespace services
 
     void ServiceStubProxy::Method(uint32_t value)
     {
-        auto serializer = Rpc().SerializerFactory().MakeSerializer<Message, uint32_t>(serviceId, idMethod, value);
+        auto serializer = Rpc().SerializerFactory(Channel()).MakeSerializer<Message, uint32_t>(serviceId, idMethod, value);
         SetSerializer(serializer);
     }
 
     void ServiceStubProxy::MethodNoParameter()
     {
-        auto serializer = Rpc().SerializerFactory().MakeSerializer<EmptyMessage>(serviceId, idMethodNoParameter);
+        auto serializer = Rpc().SerializerFactory(Channel()).MakeSerializer<EmptyMessage>(serviceId, idMethodNoParameter);
         SetSerializer(serializer);
     }
 
     void ServiceStubProxy::MethodBytes(infra::ConstByteRange data)
     {
-        auto serializer = Rpc().SerializerFactory().MakeSerializer<MessageBytes>(serviceId, idMethodBytes, data);
+        auto serializer = Rpc().SerializerFactory(Channel()).MakeSerializer<MessageBytes>(serviceId, idMethodBytes, data);
         SetSerializer(serializer);
     }
 
     void ServiceStubProxy::MethodRepeatedMessage(infra::MemoryRange<const Message> values)
     {
-        auto serializer = Rpc().SerializerFactory().MakeSerializer<MessageRepeatedMessage>(serviceId, idMethodRepeatedMessage, values);
+        auto serializer = Rpc().SerializerFactory(Channel()).MakeSerializer<MessageRepeatedMessage>(serviceId, idMethodRepeatedMessage, values);
         SetSerializer(serializer);
     }
 }

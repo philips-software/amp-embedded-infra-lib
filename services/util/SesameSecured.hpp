@@ -11,6 +11,7 @@
 #include "infra/util/WithStorage.hpp"
 #include "services/util/Sesame.hpp"
 #include "services/util/SesameCrypto.hpp"
+#include <array>
 
 namespace services
 {
@@ -138,7 +139,7 @@ namespace services
             {
                 SendMessageStreamReleased();
             } };
-        std::size_t requestedSendSize = 0;
+        std::array<std::size_t, 2> requestedSendSizes{};
 
         std::array<uint8_t, keySize> initialReceiveKey;
         std::array<uint8_t, ivSize> initialReceiveIv;

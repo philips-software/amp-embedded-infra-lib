@@ -69,8 +69,9 @@ namespace services
 
     namespace detail
     {
-        TracingEchoOnStreamsDescendantHelper::TracingEchoOnStreamsDescendantHelper(services::Tracer& tracer)
+        TracingEchoOnStreamsDescendantHelper::TracingEchoOnStreamsDescendantHelper(services::Tracer& tracer, infra::IntrusiveForwardList<ServiceTracer>& services)
             : tracer(tracer)
+            , services(services)
         {}
 
         void TracingEchoOnStreamsDescendantHelper::Reset()
@@ -78,16 +79,6 @@ namespace services
             writerBuffer.clear();
             skipping = 0;
             readerBuffer.clear();
-        }
-
-        void TracingEchoOnStreamsDescendantHelper::AddServiceTracer(ServiceTracer& service)
-        {
-            services.push_front(service);
-        }
-
-        void TracingEchoOnStreamsDescendantHelper::RemoveServiceTracer(const ServiceTracer& service)
-        {
-            services.erase_slow(service);
         }
 
         infra::SharedPtr<MethodSerializer> TracingEchoOnStreamsDescendantHelper::GrantSend(const infra::SharedPtr<MethodSerializer>& newSerializer)

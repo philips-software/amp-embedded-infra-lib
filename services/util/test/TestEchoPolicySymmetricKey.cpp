@@ -61,6 +61,7 @@ public:
     }
 
     services::MethodSerializerFactory::ForServices<services::ServiceStub, sesame_security::SymmetricKeyEstablishment>::AndProxies<services::ServiceStubProxy, sesame_security::SymmetricKeyEstablishmentProxy> serializerFactory;
+    services::MethodSerializerFactory::ForServices<services::ServiceStub, sesame_security::SymmetricKeyEstablishment>::AndProxies<services::ServiceStubProxy, sesame_security::SymmetricKeyEstablishmentProxy> blueSerializerFactory;
     testing::StrictMock<services::EchoErrorPolicyMock> errorPolicy;
     testing::StrictMock<hal::SynchronousRandomDataGeneratorMock> randomDataGenerator;
     testing::StrictMock<services::SesameMock> lower;
@@ -72,7 +73,7 @@ public:
     sesame_security::SymmetricKeyFile keys{ services::GenerateSymmetricKeys(randomDataGenerator) };
     services::SesameSecuredMbedTlsEncryptors encryptors;
     services::SesameSecured::WithMessageSize<64> secured{ encryptors, lower, keys };
-    services::EchoOnSesame echo{ secured, serializerFactory, errorPolicy };
+    services::EchoOnSesame echo{ secured, serializerFactory, blueSerializerFactory, errorPolicy };
     services::EchoPolicySymmetricKey policy{ echo, echo, secured, randomDataGenerator };
 
     services::ServiceStubProxy serviceProxy{ echo };

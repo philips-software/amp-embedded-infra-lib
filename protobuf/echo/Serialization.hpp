@@ -9,6 +9,7 @@
 namespace services
 {
     class Echo;
+    enum class EchoChannel : uint8_t;
 
     class MethodDeserializer
     {
@@ -38,7 +39,7 @@ namespace services
         : public MethodDeserializer
     {
     public:
-        explicit MethodDeserializerDummy(Echo& echo);
+        MethodDeserializerDummy(Echo& echo, EchoChannel channel);
 
         void MethodContents(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader) override;
         void ExecuteMethod() override;
@@ -46,6 +47,7 @@ namespace services
 
     private:
         Echo& echo;
+        EchoChannel channel;
     };
 
     template<class Message, class... Args>
@@ -107,7 +109,7 @@ namespace services
         template<class Message, class... Args>
         infra::SharedPtr<MethodDeserializer> MakeDeserializer(const infra::Function<void(Args...)>& method);
 
-        infra::SharedPtr<MethodDeserializer> MakeDummyDeserializer(Echo& echo);
+        infra::SharedPtr<MethodDeserializer> MakeDummyDeserializer(Echo& echo, EchoChannel channel);
     };
 
     class EmptyMessage

@@ -35,7 +35,7 @@ TEST_F(ServiceForwarderAllTest, forward_message)
 
             EXPECT_CALL(echoTo, RequestSend(testing::_)).WillOnce(testing::Invoke([this, &service, &writer](services::ServiceProxy& serviceProxy)
                 {
-                    EXPECT_CALL(echoFrom, ServiceDone());
+                    EXPECT_CALL(echoFrom, ServiceDone(services::EchoChannel::red));
                     auto serializer = serviceProxy.GrantSend();
                     EXPECT_FALSE(serializer->Serialize(infra::UnOwnedSharedPtr(writer)));
                 }));
@@ -58,7 +58,7 @@ TEST_F(ServiceForwarderAllTest, forward_message_with_limited_readbuffer)
 
             EXPECT_CALL(echoTo, RequestSend(testing::_)).WillOnce(testing::Invoke([this, &service, &writer](services::ServiceProxy& serviceProxy)
                 {
-                    EXPECT_CALL(echoFrom, ServiceDone());
+                    EXPECT_CALL(echoFrom, ServiceDone(services::EchoChannel::red));
                     auto serializer = serviceProxy.GrantSend();
                     EXPECT_FALSE(serializer->Serialize(infra::UnOwnedSharedPtr(writer)));
                 }));
@@ -113,6 +113,6 @@ TEST_F(ServiceForwarderAllTest, forward_message_with_limited_writebuffer_account
     EXPECT_FALSE(serializer->Serialize(infra::UnOwnedSharedPtr(writer)));
     EXPECT_THAT(writer.Storage(), testing::ElementsAre(4, 5));
 
-    EXPECT_CALL(echoFrom, ServiceDone());
+    EXPECT_CALL(echoFrom, ServiceDone(services::EchoChannel::red));
     deserializer->ExecuteMethod();
 }
