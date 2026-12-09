@@ -21,9 +21,6 @@ namespace
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<RightSize> rightSerial{ serial.Client() };
         services::MethodSerializerFactory::OnHeap rightSerializerFactory;
         main_::EchoOnSesame::WithMessageSize<RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory };
-
-        services::ServiceStubProxy serviceProxy{ leftEcho.echo };
-        testing::StrictMock<services::ServiceStub> service{ rightEcho.echo };
     };
 }
 
@@ -31,7 +28,11 @@ class EchoInstantiationTest
     : public testing::Test
     , public infra::EventDispatcherWithWeakPtrFixture
     , public EchoInstantiation<256, 1024>
-{};
+{
+public:
+    services::ServiceStubProxy serviceProxy{ leftEcho.echo };
+    testing::StrictMock<services::ServiceStub> service{ rightEcho.echo };
+};
 
 TEST_F(EchoInstantiationTest, send_message)
 {
@@ -71,4 +72,57 @@ TEST_F(EchoInstantiationTest, send_multiple_messages)
         });
 
     ExecuteAllActions();
+}
+
+class EchoForwarderTest
+    : public testing::Test
+    , public infra::EventDispatcherWithWeakPtrFixture
+    , public EchoInstantiation<256, 256>
+{
+public:
+    void ExpectAndSendRoundTrip(services::EchoChannel nodeChannel)
+    {
+        services::ServiceStubProxy indication{ rightEcho.echo, nodeChannel };
+        services::ServiceStubProxy acknowledgement{ callerEcho.echo };
+        testing::StrictMock<services::ServiceStub> callerService{ callerEcho.echo };
+        testing::StrictMock<services::ServiceStub> nodeService{ rightEcho.echo, nodeChannel };
+
+        testing::InSequence sequence;
+        EXPECT_CALL(callerService, Method(5)).WillOnce([&callerService, &acknowledgement]()
+            {
+                callerService.MethodDone();
+                acknowledgement.RequestSend([&acknowledgement]()
+                    {
+                        acknowledgement.Method(6);
+                    });
+            });
+        EXPECT_CALL(nodeService, Method(6)).WillOnce([&nodeService]()
+            {
+                nodeService.MethodDone();
+            });
+
+        indication.RequestSend([&indication]()
+            {
+                indication.Method(5);
+            });
+
+        ExecuteAllActions();
+    }
+
+    services::SerialCommunicationLoopback plainSerial;
+    main_::EchoOnSerialCommunication<256> callerEcho{ plainSerial.Server(), leftSerializerFactory };
+    main_::EchoOnSerialCommunication<256> forwarderEcho{ plainSerial.Client(), leftSerializerFactory };
+    main_::EchoForwarder<256, 2> forwarder{ forwarderEcho.echo, leftEcho.echo };
+};
+
+TEST_F(EchoForwarderTest, forwards_round_trip_on_default_red_channel)
+{
+    forwarder.AddService(services::ServiceStub::serviceId, services::ServiceStub::serviceId);
+    ExpectAndSendRoundTrip(services::EchoChannel::red);
+}
+
+TEST_F(EchoForwarderTest, forwards_round_trip_on_configured_blue_channel)
+{
+    forwarder.AddService(services::ServiceStub::serviceId, services::ServiceStub::serviceId, services::EchoChannel::blue);
+    ExpectAndSendRoundTrip(services::EchoChannel::blue);
 }

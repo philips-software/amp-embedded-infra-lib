@@ -87,26 +87,26 @@ namespace main_
             , to(to)
         {}
 
-        void AddService(uint32_t serviceId, uint32_t responseId)
+        void AddService(uint32_t serviceId, uint32_t responseId, services::EchoChannel channel = services::EchoChannel::red)
         {
-            AddForwarder(from, serviceId, to);
-            AddForwarder(to, responseId, from);
+            AddForwarder(from, serviceId, to, channel);
+            AddForwarder(to, responseId, from, channel);
         }
 
-        void AddRequest(uint32_t serviceId)
+        void AddRequest(uint32_t serviceId, services::EchoChannel channel = services::EchoChannel::red)
         {
-            AddForwarder(from, serviceId, to);
+            AddForwarder(from, serviceId, to, channel);
         }
 
-        void AddResponse(uint32_t responseId)
+        void AddResponse(uint32_t responseId, services::EchoChannel channel = services::EchoChannel::red)
         {
-            AddForwarder(to, responseId, from);
+            AddForwarder(to, responseId, from, channel);
         }
 
     private:
-        void AddForwarder(services::Echo& forwardFrom, uint32_t id, services::Echo& forwardTo)
+        void AddForwarder(services::Echo& forwardFrom, uint32_t id, services::Echo& forwardTo, services::EchoChannel channel)
         {
-            forwarders.emplace_back(forwardFrom, id, forwardTo);
+            forwarders.emplace_back(forwardFrom, id, forwardTo, channel);
         }
 
     private:

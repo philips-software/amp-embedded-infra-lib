@@ -134,6 +134,14 @@ contents. So it is equivalent to:
 
 which is easier for some encoders/decoders.
 
+=== Forwarding over Sesame
+
+When forwarding between ECHO connections, configure the forwarder with the
+channel used by the service on Sesame. `EchoForwarder::AddService` applies the
+same channel to both the request and the response, while `AddRequest` and
+`AddResponse` set it for one direction. The channel defaults to red.
+For plain ECHO transports such as TCP, the channel is ignored.
+
 == Adding Support to Other Languages
 
 The Google Protobuf compiler is able to generate code for a number of
