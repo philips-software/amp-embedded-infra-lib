@@ -30,19 +30,21 @@ namespace services
         , private sesame_security::DiffieHellmanKeyEstablishmentProxy
     {
     public:
-        struct Crypto
-        {
-            infra::CreatorBase<EcSecP256r1DiffieHellman, void(hal::SynchronousRandomDataGenerator& randomDataGenerator)>& keyExchange;
-            EcSecP256r1DsaSigner& signer;
-            infra::CreatorBase<EcSecP256r1DsaVerifier, void(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate)>& verifier;
-            HmacDrbgSha256& keyExpander;
-        };
-
         struct KeyMaterial
         {
             infra::ConstByteRange dsaCertificate;
             infra::ConstByteRange dsaCertificatePrivateKey;
             infra::ConstByteRange rootCaCertificate;
+        };
+
+        struct Crypto
+        {
+            infra::CreatorBase<EcSecP256r1DiffieHellman, void()>& keyExchange;
+            EcSecP256r1DsaSigner& signer;
+            infra::CreatorBase<EcSecP256r1DsaVerifier, void(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate)>& verifier;
+            HmacDrbgSha256& keyExpander;
+            AesGcmEncryptors& encryptors;
+            KeyMaterial keyMaterial;
         };
 
 #ifdef EMIL_USE_MBEDTLS
@@ -52,7 +54,7 @@ namespace services
         struct WithCustomCrypto;
 #endif
 
-        EchoPolicyDiffieHellman(const Crypto& crypto, Echo& echo, EchoInitialization& echoInitialization, SesameSecured& secured, infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate, hal::SynchronousRandomDataGenerator& randomDataGenerator);
+        EchoPolicyDiffieHellman(const Crypto& crypto, Echo& echo, EchoInitialization& echoInitialization, SesameSecured& secured);
 
     private:
         // Implementation of EchoInitializationObserver
@@ -75,11 +77,11 @@ namespace services
 
         void ReQueueWaitingProxies();
 
+        void Clean(infra::ByteRange material) const;
+
     private:
         SesameSecured& secured;
-        hal::SynchronousRandomDataGenerator& randomDataGenerator;
-        infra::ConstByteRange dsaCertificate;
-        infra::ConstByteRange rootCaCertificate;
+        const Crypto crypto;
 
         infra::Function<void(ServiceProxy& proxy)> onRequest;
 
@@ -88,12 +90,8 @@ namespace services
         std::optional<std::pair<SesameSecured::KeyType, SesameSecured::IvType>> nextKeyPair;
         infra::IntrusiveList<ServiceProxy> waitingProxies;
 
-        infra::CreatorBase<EcSecP256r1DiffieHellman, void(hal::SynchronousRandomDataGenerator& randomDataGenerator)>& keyExchangeCreator;
-        std::optional<infra::ProxyCreator<EcSecP256r1DiffieHellman, void(hal::SynchronousRandomDataGenerator& randomDataGenerator)>> keyExchange;
-        EcSecP256r1DsaSigner& signer;
-        infra::CreatorBase<EcSecP256r1DsaVerifier, void(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate)>& verifierCreator;
+        std::optional<infra::ProxyCreator<EcSecP256r1DiffieHellman, void()>> keyExchange;
         std::optional<infra::ProxyCreator<EcSecP256r1DsaVerifier, void(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate)>> verifier;
-        HmacDrbgSha256& keyExpander;
     };
 
 #ifdef EMIL_USE_MBEDTLS
@@ -101,12 +99,13 @@ namespace services
     {
         struct CryptoMbedTls
         {
-            CryptoMbedTls(const EchoPolicyDiffieHellman::KeyMaterial& keyMaterial, hal::SynchronousRandomDataGenerator& randomDataGenerator);
+            CryptoMbedTls(infra::ConstByteRange privateKey, hal::SynchronousRandomDataGenerator& randomDataGenerator);
 
-            infra::Creator<EcSecP256r1DiffieHellman, EcSecP256r1DiffieHellmanMbedTls, void(hal::SynchronousRandomDataGenerator& randomDataGenerator)> keyExchange;
+            infra::Creator<EcSecP256r1DiffieHellman, EcSecP256r1DiffieHellmanMbedTls, void()> keyExchange;
             EcSecP256r1DsaSignerMbedTls signer;
             infra::Creator<EcSecP256r1DsaVerifier, EcSecP256r1DsaVerifierMbedTls, void(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate)> verifier;
             HmacDrbgSha256MbedTls keyExpander;
+            SesameSecuredMbedTlsEncryptors encryptors;
         };
     }
 
@@ -114,7 +113,7 @@ namespace services
         : private detail::CryptoMbedTls
         , EchoPolicyDiffieHellman::Crypto
     {
-        CryptoMbedTls(const EchoPolicyDiffieHellman::KeyMaterial& keyMaterial, hal::SynchronousRandomDataGenerator& randomDataGenerator);
+        CryptoMbedTls(EchoPolicyDiffieHellman::KeyMaterial keyMaterial, hal::SynchronousRandomDataGenerator& randomDataGenerator);
     };
 
     struct EchoPolicyDiffieHellman::WithCryptoMbedTls
