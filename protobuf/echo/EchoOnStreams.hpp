@@ -34,6 +34,7 @@ namespace services
         services::MethodSerializerFactory& SerializerFactory() override;
 
     protected:
+        // Reception after Reset() requires Initialized() first.
         virtual void Reset();
         virtual infra::SharedPtr<MethodSerializer> GrantSend(ServiceProxy& proxy);
         virtual infra::SharedPtr<MethodDeserializer> StartingMethod(uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer);
@@ -110,6 +111,7 @@ namespace services
 
         bool delayDataReceived = false;
         bool delayedDataReceived = false;
+        bool requireInitialization = false;
     };
 }
 

@@ -214,6 +214,50 @@ TEST_F(EchoOnStreamsTest, message_is_received_after_repeated_Initialized_without
     ReceiveData(methodWithValue6);
 }
 
+TEST_F(EchoOnStreamsTest, receiving_after_Reset_without_Initialized_aborts)
+{
+    UseInheritedReceiveHandling();
+    echo.Reset();
+
+    EXPECT_DEATH(
+        {
+            ExpectMethodDone(6);
+            ReceiveData(methodWithValue6);
+        },
+        "");
+}
+
+TEST_F(EchoOnStreamsTest, Reset_requires_Initialized_after_discarded_contents_are_released)
+{
+    UseInheritedReceiveHandling();
+    infra::SharedPtr<infra::StreamReaderWithRewinding> heldContents;
+    EXPECT_CALL(echo, MethodContents(testing::_))
+        .WillOnce(testing::Invoke([&heldContents](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+            {
+                heldContents = std::move(reader);
+            }))
+        .RetiresOnSaturation();
+    ReceiveData(headerAndPartOfContents);
+    echo.Initialized();
+
+    echo.Reset();
+    heldContents = nullptr;
+
+    EXPECT_DEATH(ReceiveData(methodWithValue6), "");
+}
+
+TEST_F(EchoOnStreamsTest, receiving_after_Reset_and_Initialized_discards_partial_message)
+{
+    UseInheritedReceiveHandling();
+    ReceiveData(headerAndPartOfContents);
+
+    echo.Reset();
+    echo.Initialized();
+
+    ExpectMethodDone(6);
+    ReceiveData(methodWithValue6);
+}
+
 TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
 {
     // A MethodSerializer whose Serialize always returns true (partlySent), simulating a

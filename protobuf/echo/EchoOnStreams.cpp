@@ -33,6 +33,7 @@ namespace services
 
     void EchoOnStreams::Reset()
     {
+        requireInitialization = true;
         countingSentWriter.OnAllocatable(infra::emptyFunction);
         ResetReading();
         really_assert(countingSentWriter.Allocatable());
@@ -101,6 +102,7 @@ namespace services
 
     void EchoOnStreams::DataReceived(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
     {
+        really_assert(!requireInitialization);
         really_assert(readerPtr == nullptr);
         readerPtr = std::move(reader);
         bufferedReader.emplace(receiveBuffer, *readerPtr);
@@ -140,6 +142,8 @@ namespace services
             DiscardReferencedLimitedReader();
         else
             limitedReader.reset();
+
+        requireInitialization = false;
     }
 
     void EchoOnStreams::DiscardReferencedLimitedReader()
