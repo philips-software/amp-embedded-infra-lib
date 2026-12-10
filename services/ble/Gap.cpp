@@ -149,9 +149,9 @@ namespace services
             });
     }
 
-    GapAddress GapPeripheralDecorator::GetAddress() const
+    GapAddress GapPeripheralDecorator::GetAdvertisingAddress() const
     {
-        return GapPeripheralObserver::Subject().GetAddress();
+        return GapPeripheralObserver::Subject().GetAdvertisingAddress();
     }
 
     GapAddress GapPeripheralDecorator::GetIdentityAddress() const

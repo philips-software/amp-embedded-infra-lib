@@ -306,7 +306,7 @@ namespace services
     public:
         // Returns the identity address in standby or when privacy is disabled. With privacy enabled, returns the current
         // resolvable private address while advertising, and the resolvable private address of the connection while connected.
-        virtual GapAddress GetAddress() const = 0;
+        virtual GapAddress GetAdvertisingAddress() const = 0;
         virtual GapAddress GetIdentityAddress() const = 0;
         virtual void SetIdentityAddress(GapAddress address) = 0;
         virtual void SetAdvertisementData(infra::ConstByteRange data) = 0;
@@ -330,7 +330,7 @@ namespace services
         void StateChanged(GapState state) override;
 
         // Implementation of GapPeripheral
-        GapAddress GetAddress() const override;
+        GapAddress GetAdvertisingAddress() const override;
         GapAddress GetIdentityAddress() const override;
         void SetIdentityAddress(GapAddress address) override;
 
