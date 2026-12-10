@@ -32,11 +32,11 @@ namespace services
                 otherAvailableWindow = stream.Extract<infra::LittleEndian<uint16_t>>();
                 initialized = true;
                 endOfPreviousSession = receivedData.End();
-                auto init = ++receivedInits;
-                infra::EventDispatcher::Instance().Schedule([this, init]()
+                auto session = ++newestSession;
+                infra::EventDispatcher::Instance().Schedule([this, session]()
                     {
                         GetObserver().Initialized();
-                        DiscardPreviousSession(init);
+                        DiscardDataBeforeSession(session);
                     });
                 break;
             }
@@ -85,7 +85,7 @@ namespace services
 
     bool MessageCommunicationWindowed::EvaluateReceiveMessage()
     {
-        if (!notificationScheduled && reader.Allocatable() && !DiscardPending())
+        if (!notificationScheduled && reader.Allocatable() && !NewSessionPending())
         {
             infra::DataInputStream::WithReader<detail::AtomicDequeReader> stream(receivedData, infra::softFail);
             auto size = stream.Extract<uint16_t>();
@@ -97,7 +97,7 @@ namespace services
                         {
                             infra::DataInputStream::WithReader<detail::AtomicDequeReader> stream(receivedData, infra::softFail);
                             auto size = stream.Extract<uint16_t>();
-                            if (!stream.Failed() && stream.Available() >= size && !DiscardPending())
+                            if (!stream.Failed() && stream.Available() >= size && !NewSessionPending())
                             {
                                 reader.OnAllocatable([this, size]()
                                     {
@@ -127,17 +127,17 @@ namespace services
         return false;
     }
 
-    bool MessageCommunicationWindowed::DiscardPending() const
+    bool MessageCommunicationWindowed::NewSessionPending() const
     {
-        return discardedInits != receivedInits;
+        return currentSession != newestSession;
     }
 
-    void MessageCommunicationWindowed::DiscardPreviousSession(uint32_t init)
+    void MessageCommunicationWindowed::DiscardDataBeforeSession(uint32_t session)
     {
-        reader.OnAllocatable([this, init]()
+        reader.OnAllocatable([this, session]()
             {
                 receivedData.PopUntil(endOfPreviousSession);
-                discardedInits = init;
+                currentSession = session;
                 releasedWindowBuffer = 0;
                 if (!EvaluateReceiveMessage())
                     SetNextState();

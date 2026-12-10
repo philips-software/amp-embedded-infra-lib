@@ -103,8 +103,8 @@ namespace services
     private:
         void ReceivedMessage(infra::StreamReader& reader);
         bool EvaluateReceiveMessage();
-        bool DiscardPending() const;
-        void DiscardPreviousSession(uint32_t init);
+        bool NewSessionPending() const;
+        void DiscardDataBeforeSession(uint32_t session);
         void SetNextState();
         uint16_t WindowSize(uint16_t messageSize) const;
         uint16_t AvailableWindow() const;
@@ -228,8 +228,8 @@ namespace services
         infra::NotifyingSharedOptional<infra::LimitedStreamReaderWithRewinding::WithInput<detail::AtomicDequeReader>> reader;
         std::atomic<bool> notificationScheduled{ false };
         std::atomic<uint8_t*> endOfPreviousSession{ nullptr };
-        std::atomic<uint32_t> receivedInits{ 0 };
-        std::atomic<uint32_t> discardedInits{ 0 };
+        std::atomic<uint32_t> newestSession{ 0 };
+        std::atomic<uint32_t> currentSession{ 0 };
         std::atomic<uint16_t> otherAvailableWindow{ 0 };
         std::atomic<bool> switchingState{ false };
         uint16_t releasedWindowBuffer = 0;
