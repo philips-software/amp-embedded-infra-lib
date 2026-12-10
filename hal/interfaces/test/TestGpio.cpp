@@ -176,7 +176,6 @@ TEST(GpioTest, MoveTriStatePinToTriState_as_input)
     EXPECT_CALL(pin, Config(hal::PinConfigType::triState)).Times(1);
     std::unique_ptr<hal::TriStatePin> movedFromPin{ std::make_unique<hal::TriStatePin>(pin) };
 
-    EXPECT_CALL(pin, SetAsInput()).Times(1);
     std::unique_ptr<hal::TriStatePin> movedToPin{ std::make_unique<hal::TriStatePin>(std::move(*movedFromPin)) };
 
     movedFromPin = nullptr;
@@ -184,6 +183,25 @@ TEST(GpioTest, MoveTriStatePinToTriState_as_input)
     EXPECT_CALL(pin, ResetConfig()).Times(1);
     movedToPin = nullptr;
 }
+
+class TriStatePinTest
+    : public testing::TestWithParam<bool>
+{};
+
+TEST_P(TriStatePinTest, move_preserves_output_configuration)
+{
+    testing::StrictMock<hal::GpioPinMock> pin;
+
+    EXPECT_CALL(pin, Config(hal::PinConfigType::triState, GetParam()));
+    auto movedFromPin{ std::make_unique<hal::TriStatePin>(pin, GetParam()) };
+    hal::TriStatePin movedToPin{ std::move(*movedFromPin) };
+
+    movedFromPin.reset();
+
+    EXPECT_CALL(pin, ResetConfig());
+}
+
+INSTANTIATE_TEST_SUITE_P(OutputLatch, TriStatePinTest, testing::Bool());
 
 TEST(GpioTest, MoveTriStatePinToTriState_as_output)
 {
