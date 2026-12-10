@@ -512,6 +512,49 @@ TEST_F(HttpServerTest, connection_is_kept_open_by_page)
     EXPECT_EQ(nullptr, observer.lock());
 }
 
+TEST_F(HttpServerTest, request_of_connection_that_closed_during_the_request_is_not_handled_again)
+{
+    testing::StrictMock<services::ConnectionStubWithAckReceivedMock> connection;
+    infra::SharedPtr<services::ConnectionStub> connectionPtr(infra::UnOwnedSharedPtr(connection));
+    testing::StrictMock<services::HttpPageMock> page;
+    httpServer.AddPage(page);
+
+    connectionFactoryMock.NewConnection(*serverConnectionObserverFactory, connection, services::IPv4AddressLocalHost());
+
+    EXPECT_CALL(page, ServesRequest(testing::_)).WillOnce(testing::Return(true));
+    EXPECT_CALL(page, RequestReceived(testing::_, testing::_));
+    infra::SharedPtr<infra::StreamReaderWithRewinding> savedReader;
+    EXPECT_CALL(page, DataReceived(testing::_)).WillOnce(testing::SaveArg<0>(&savedReader));
+    connection.SimulateDataReceived(infra::MakeStringByteRange("PUT /first HTTP/1.1\r\nContent-Length:0\r\n\r\n"));
+    EXPECT_CALL(connection, AckReceivedMock());
+    ExecuteAllActions();
+
+    EXPECT_CALL(connection, AbortAndDestroyMock());
+    EXPECT_CALL(page, Close());
+    connection.AbortAndDestroy();
+    savedReader = nullptr;
+
+    testing::StrictMock<services::ConnectionStubWithAckReceivedMock> secondConnection;
+    infra::SharedPtr<services::ConnectionStub> secondConnectionPtr(infra::UnOwnedSharedPtr(secondConnection));
+    connectionFactoryMock.NewConnection(*serverConnectionObserverFactory, secondConnection, services::IPv4AddressLocalHost());
+
+    EXPECT_CALL(page, ServesRequest(testing::_)).WillOnce(testing::Invoke([](const infra::Tokenizer& pathTokens)
+        {
+            EXPECT_THAT(pathTokens.TokenAndRest(0), testing::Eq("second"));
+            return true;
+        }));
+    EXPECT_CALL(page, RequestReceived(testing::_, testing::_));
+    EXPECT_CALL(page, DataReceived(testing::_)).WillOnce(testing::SaveArg<0>(&savedReader));
+    secondConnection.SimulateDataReceived(infra::MakeStringByteRange("PUT /second HTTP/1.1\r\nContent-Length:0\r\n\r\n"));
+    EXPECT_CALL(secondConnection, AckReceivedMock());
+    ExecuteAllActions();
+
+    EXPECT_CALL(secondConnection, AbortAndDestroyMock());
+    EXPECT_CALL(page, Close());
+    secondConnection.AbortAndDestroy();
+    savedReader = nullptr;
+}
+
 TEST_F(HttpServerTest, connection_is_kept_open_by_page_after_sending_response)
 {
     testing::StrictMock<services::ConnectionStubWithAckReceivedMock> connection;

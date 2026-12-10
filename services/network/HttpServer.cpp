@@ -136,7 +136,10 @@ namespace services
                   idle = true;
                   CheckIdleClose();
               })
-    {}
+    {
+        // A connection that closed during a request leaves that request in a buffer shared with this connection
+        buffer.clear();
+    }
 
     void HttpServerConnectionObserver::Attached()
     {
