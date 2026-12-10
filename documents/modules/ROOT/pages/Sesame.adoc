@@ -164,7 +164,7 @@ are made regarding cryptographic schemes.
 
 Encryption and authentication is done with link:https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf[`AES-128`] in
 link:https://en.wikipedia.org/wiki/Galois/Counter_Mode[`GCM`] mode. `AES-128-GCM` requires a 128 bit
-key and an 128 bit Initialisation Vector (IV). Both directions of communication require their own unique key/IV pair.
+key and a 96 bit Initialisation Vector (IV). Both directions of communication require their own unique key/IV pair.
 
 Each message is encrypted with `AES-128-GCM` with the key and IV as parameters. This results in
 a cyphertext of size equal to the size of the message, plus a 16 byte MAC. Following the recommendation in
@@ -227,13 +227,13 @@ peer of a certificate to be used. A certificate is either presented in PEM or in
 A party will verify each certificate presented in this way by
 validating it against either one of the installed root certificates, or one of the earlier presented
 certificates.
-
 After any certificate exchange, a party will generate a new Elliptic Curve Diffie-Hellman public/private
 key pair on the 256-bit curve defined by link:https://doi.org/10.6028/NIST.FIPS.186-5[FIPS 186-5] and
 link:https://www.secg.org/sec1-v2.pdf[SEC1] (`SECP256R1`). It will then encode its public
 key (which is a point of the elliptic curve) in the 65-byte uncompressed representation as defined in
 SEC1 paragraph 2.3.3. It then uses link:https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf[`ECDSA`]
-on the same `SECP256R1` curve to compute the signature values `r` and `s`.
+on the same `SECP256R1` curve to compute the signature values `r` and `s`. The signature is computed over the
+SHA-256 hash of the 65-byte public key, and `r` and `s` are each encoded as 32-byte big-endian numbers.
 After computing the public/private key and the signatures, it sends the public key and the `r` and `s` values
 using the `Exchange` method of the `DiffieHellmanKeyEstablishment` ECHO interface to its peer.
 
@@ -256,6 +256,22 @@ of chunks suitable to send over SESAME (so the maximum buffer size advertised by
 be taken into account), and sending those chunks. On the receiving end, those chunks are reassembled,
 and parsed as ECHO messages. Since ECHO is able to handle a continuous stream of data, multiple
 ECHO messages being concatenated do not pose any difficulties.
+
+== Cryptographic primitives
+
+The cryptographic operations used by the secured layer and the Diffie-Hellman scheme are abstracted by the
+interfaces in services/util/SesameCrypto.hpp, so that the implementation can be replaced without changing the
+protocol:
+
+* `EcSecP256r1DiffieHellman`: provides the 65-byte uncompressed public key and computes the 32-byte shared secret
+  from the public key of the peer. A new object is created for each key exchange.
+* `EcSecP256r1DsaSigner`: signs data and returns the 32-byte values `r` and `s`.
+* `EcSecP256r1DsaVerifier`: verifies `r` and `s` over data. A new verifier is created for each certificate
+  presented by the peer, from that certificate and the root CA certificate.
+* `HmacDrbgSha256`: expands the shared secret into key material.
+* `AesGcmEncryption`: `AES-128-GCM` with a 128-bit key and a 12-byte IV. `Encrypt` and `Decrypt` work in place;
+  the 16-byte tag is appended to the data. `Decrypt` returns `false` when authentication fails.
+  `AesGcmEncryptors` groups the encryption objects for the send and the receive direction.
 
 == Appendix: Typical sequence
 
@@ -295,7 +311,7 @@ The classes implementing the protocol layers are:
 
 1. SesameCobs (services/util/SesameCobs.hpp)
 2. SesameWindowed (services/util/SesameWindowed.hpp)
-3. SesameSecured (services/utilSesameSecured.hpp)
+3. SesameSecured (services/util/SesameSecured.hpp)
 
 EchoOnSesame (services/util/EchoOnSesame.hpp) places ECHO on top of SESAME without security;
 main_::EchoOnSesame<max packet size> (services/util/EchoInstantiation) instantiates EchoOnSesame,
@@ -305,8 +321,19 @@ EchoPolicySymmetricKey (services/util/EchoPolicySymmetricKey.hpp) adds a policy 
 Hardcoded Keys scheme on top of SESAME with security.
 
 EchoPolicyDiffieHellman (services/util/EchoPolicyDiffieHellman.hpp) adds a policy to implement the
-Diffie-Hellman scheme on top of SESAME with security. This class is instantiated with
-one root certificate which is used to verify one certificate received by a peer.
+Diffie-Hellman scheme on top of SESAME with security. This class is constructed with an
+`EchoPolicyDiffieHellman::Crypto`, which holds:
+
+* a creator of key exchange objects (`EcSecP256r1DiffieHellman`),
+* a signer (`EcSecP256r1DsaSigner`),
+* a creator of verifiers (`EcSecP256r1DsaVerifier`),
+* a key expander (`HmacDrbgSha256`),
+* the encryptors for the secured layer (`AesGcmEncryptors`), and
+* an `EchoPolicyDiffieHellman::KeyMaterial` with the byte ranges `dsaCertificate`,
+  `dsaCertificatePrivateKey` and `rootCaCertificate`.
+
+`dsaCertificatePrivateKey` is an opaque byte range that is passed to the crypto backend, which defines how it is
+interpreted and used.
 
 == Appendix: SesameSecurity.proto
 
