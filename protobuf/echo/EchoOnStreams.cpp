@@ -12,6 +12,8 @@
 #include "protobuf/echo/Serialization.hpp"
 #include <cassert>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -132,7 +134,6 @@ namespace services
         }
 
         ResetReading();
-        // ResetReading() can leave unread data in receiveBuffer
         receiveBuffer.clear();
         ReleaseDeserializer();
 
