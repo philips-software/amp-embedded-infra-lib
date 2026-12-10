@@ -23,10 +23,12 @@ namespace services
 
             void Push(infra::ConstByteRange range);
             void Pop(std::size_t size);
+            void PopUntil(uint8_t* newBegin);
 
             std::size_t Size() const;
             std::size_t MaxSize() const;
             bool Empty() const;
+            uint8_t* End() const;
 
             infra::ConstByteRange PeekContiguousRange(std::size_t start) const;
 
@@ -101,6 +103,8 @@ namespace services
     private:
         void ReceivedMessage(infra::StreamReader& reader);
         bool EvaluateReceiveMessage();
+        bool NewSessionPending() const;
+        void DiscardDataBeforeSession(uint32_t session);
         void SetNextState();
         uint16_t WindowSize(uint16_t messageSize) const;
         uint16_t AvailableWindow() const;
@@ -223,6 +227,9 @@ namespace services
         bool initialized = false;
         infra::NotifyingSharedOptional<infra::LimitedStreamReaderWithRewinding::WithInput<detail::AtomicDequeReader>> reader;
         std::atomic<bool> notificationScheduled{ false };
+        std::atomic<uint8_t*> endOfPreviousSession{ nullptr };
+        std::atomic<uint32_t> newestSession{ 0 };
+        std::atomic<uint32_t> currentSession{ 0 };
         std::atomic<uint16_t> otherAvailableWindow{ 0 };
         std::atomic<bool> switchingState{ false };
         uint16_t releasedWindowBuffer = 0;

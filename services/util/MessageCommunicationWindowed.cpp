@@ -27,14 +27,19 @@ namespace services
         switch (stream.Extract<Operation>())
         {
             case Operation::init:
+            {
                 sendInitResponse = true;
                 otherAvailableWindow = stream.Extract<infra::LittleEndian<uint16_t>>();
                 initialized = true;
-                infra::EventDispatcher::Instance().Schedule([this]()
+                endOfPreviousSession = receivedData.End();
+                auto session = ++newestSession;
+                infra::EventDispatcher::Instance().Schedule([this, session]()
                     {
                         GetObserver().Initialized();
+                        DiscardDataBeforeSession(session);
                     });
                 break;
+            }
             case Operation::initResponse:
                 otherAvailableWindow = stream.Extract<infra::LittleEndian<uint16_t>>();
                 initialized = true;
@@ -80,7 +85,7 @@ namespace services
 
     bool MessageCommunicationWindowed::EvaluateReceiveMessage()
     {
-        if (!notificationScheduled && reader.Allocatable())
+        if (!notificationScheduled && reader.Allocatable() && !NewSessionPending())
         {
             infra::DataInputStream::WithReader<detail::AtomicDequeReader> stream(receivedData, infra::softFail);
             auto size = stream.Extract<uint16_t>();
@@ -92,7 +97,7 @@ namespace services
                         {
                             infra::DataInputStream::WithReader<detail::AtomicDequeReader> stream(receivedData, infra::softFail);
                             auto size = stream.Extract<uint16_t>();
-                            if (!stream.Failed() && stream.Available() >= size)
+                            if (!stream.Failed() && stream.Available() >= size && !NewSessionPending())
                             {
                                 reader.OnAllocatable([this, size]()
                                     {
@@ -120,6 +125,24 @@ namespace services
         }
 
         return false;
+    }
+
+    bool MessageCommunicationWindowed::NewSessionPending() const
+    {
+        return currentSession != newestSession;
+    }
+
+    void MessageCommunicationWindowed::DiscardDataBeforeSession(uint32_t session)
+    {
+        reader.OnAllocatable([this, session]()
+            {
+                receivedData.PopUntil(endOfPreviousSession);
+                currentSession = session;
+                releasedWindowBuffer = 0;
+                if (!EvaluateReceiveMessage())
+                    SetNextState();
+            },
+            infra::alsoWhenAlreadyAllocatable);
     }
 
     void MessageCommunicationWindowed::SetNextState()
@@ -320,6 +343,12 @@ namespace services
             assert(storage.begin() <= e && e <= storage.end());
         }
 
+        void AtomicDeque::PopUntil(uint8_t* newBegin)
+        {
+            assert(storage.begin() <= newBegin && newBegin < storage.end());
+            b = newBegin;
+        }
+
         std::size_t AtomicDeque::Size() const
         {
             const uint8_t* begin = b;
@@ -341,6 +370,11 @@ namespace services
             auto end = e.load();
             auto begin = b.load();
             return begin == end;
+        }
+
+        uint8_t* AtomicDeque::End() const
+        {
+            return e;
         }
 
         infra::ConstByteRange AtomicDeque::PeekContiguousRange(std::size_t start) const
