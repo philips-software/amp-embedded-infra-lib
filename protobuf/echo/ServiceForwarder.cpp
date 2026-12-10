@@ -3,9 +3,9 @@
 
 namespace services
 {
-    ServiceForwarderBase::ServiceForwarderBase(Echo& echo, Echo& forwardTo, EchoChannel channel)
-        : Service(echo, channel)
-        , ServiceProxy(forwardTo, 0, channel)
+    ServiceForwarderBase::ServiceForwarderBase(Echo& echo, EchoChannel serviceChannel, Echo& forwardTo, EchoChannel proxyChannel)
+        : Service(echo, serviceChannel)
+        , ServiceProxy(forwardTo, 0, proxyChannel)
     {}
 
     infra::SharedPtr<MethodDeserializer> ServiceForwarderBase::StartMethod(uint32_t serviceId, uint32_t methodId, uint32_t size, const EchoErrorPolicy& errorPolicy)
@@ -102,13 +102,17 @@ namespace services
         return available - headerSize;
     }
 
+    ServiceForwarderAll::ServiceForwarderAll(Echo& echo, Echo& forwardTo)
+        : ServiceForwarderBase(echo, EchoChannel::red, forwardTo, EchoChannel::red)
+    {}
+
     bool ServiceForwarderAll::AcceptsService(uint32_t id) const
     {
         return true;
     }
 
-    ServiceForwarder::ServiceForwarder(Echo& echo, uint32_t id, Echo& forwardTo, EchoChannel channel)
-        : ServiceForwarderBase(echo, forwardTo, channel)
+    ServiceForwarder::ServiceForwarder(Echo& echo, uint32_t id, Echo& forwardTo)
+        : ServiceForwarderBase(echo, echo.ChannelForService(id), forwardTo, forwardTo.ChannelForService(id))
         , serviceId(id)
     {}
 

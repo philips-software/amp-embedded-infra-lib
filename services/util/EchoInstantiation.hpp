@@ -34,7 +34,7 @@ namespace main_
         template<std::size_t MessageSize, uint8_t SplitBuffers = 2>
         struct WithMessageSize;
 
-        EchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory);
+        EchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing);
 
         void Reset();
 
@@ -50,8 +50,8 @@ namespace main_
         : private Sesame::Storage<MessageSize, SplitBuffers>
         , EchoOnSesame
     {
-        WithMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory)
-            : EchoOnSesame(static_cast<Sesame::StorageBase&>(*this), serialCommunication, redSerializerFactory, blueSerializerFactory)
+        WithMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing)
+            : EchoOnSesame(static_cast<Sesame::StorageBase&>(*this), serialCommunication, redSerializerFactory, blueSerializerFactory, routing)
         {}
     };
 
@@ -73,7 +73,7 @@ namespace main_
         services::MethodSerializerFactory::OnHeap redSerializerFactory;
         services::MethodSerializerFactory::OnHeap blueSerializerFactory;
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<MessageSize> bufferedSerial{ uart };
-        main_::EchoOnSesame::WithMessageSize<MessageSize, SplitBuffers> echoOnSesame{ this->bufferedSerial, this->redSerializerFactory, this->blueSerializerFactory };
+        main_::EchoOnSesame::WithMessageSize<MessageSize, SplitBuffers> echoOnSesame{ this->bufferedSerial, this->redSerializerFactory, this->blueSerializerFactory, services::echoChannelRoutingAllRed };
 
         services::Echo& echo{ echoOnSesame.echo };
     };
@@ -88,26 +88,26 @@ namespace main_
             , to(to)
         {}
 
-        void AddService(uint32_t serviceId, uint32_t responseId, services::EchoChannel channel = services::EchoChannel::red)
+        void AddService(uint32_t serviceId, uint32_t responseId)
         {
-            AddForwarder(from, serviceId, to, channel);
-            AddForwarder(to, responseId, from, channel);
+            AddForwarder(from, serviceId, to);
+            AddForwarder(to, responseId, from);
         }
 
-        void AddRequest(uint32_t serviceId, services::EchoChannel channel = services::EchoChannel::red)
+        void AddRequest(uint32_t serviceId)
         {
-            AddForwarder(from, serviceId, to, channel);
+            AddForwarder(from, serviceId, to);
         }
 
-        void AddResponse(uint32_t responseId, services::EchoChannel channel = services::EchoChannel::red)
+        void AddResponse(uint32_t responseId)
         {
-            AddForwarder(to, responseId, from, channel);
+            AddForwarder(to, responseId, from);
         }
 
     private:
-        void AddForwarder(services::Echo& forwardFrom, uint32_t id, services::Echo& forwardTo, services::EchoChannel channel)
+        void AddForwarder(services::Echo& forwardFrom, uint32_t id, services::Echo& forwardTo)
         {
-            forwarders.emplace_back(forwardFrom, id, forwardTo, channel);
+            forwarders.emplace_back(forwardFrom, id, forwardTo);
         }
 
     private:
@@ -132,9 +132,9 @@ namespace main_
     template<std::size_t MessageSize, std::size_t MaxServices, uint8_t SplitBuffers = 2>
     struct EchoForwarderToSesame
     {
-        EchoForwarderToSesame(services::Echo& from, hal::SerialCommunication& toSerial, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory)
+        EchoForwarderToSesame(services::Echo& from, hal::SerialCommunication& toSerial, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing)
             : bufferedSerial(toSerial)
-            , to(bufferedSerial, redSerializerFactory, blueSerializerFactory)
+            , to(bufferedSerial, redSerializerFactory, blueSerializerFactory, routing)
             , echoForwarder(from, to.echo)
         {}
 

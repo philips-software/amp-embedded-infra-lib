@@ -73,7 +73,7 @@ public:
     sesame_security::SymmetricKeyFile keys{ services::GenerateSymmetricKeys(randomDataGenerator) };
     services::SesameSecuredMbedTlsEncryptors encryptors;
     services::SesameSecured::WithMessageSize<64> secured{ encryptors, lower, keys };
-    services::EchoOnSesame echo{ secured, serializerFactory, blueSerializerFactory, errorPolicy };
+    services::EchoOnSesame echo{ secured, serializerFactory, blueSerializerFactory, services::echoChannelRoutingAllRed, errorPolicy };
     services::EchoPolicySymmetricKey policy{ echo, echo, secured, randomDataGenerator };
 
     services::ServiceStubProxy serviceProxy{ echo };

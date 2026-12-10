@@ -31,15 +31,16 @@ namespace services
     {}
 
     EchoOnStreams::EchoOnStreams(services::MethodSerializerFactory& serializerFactory, const EchoErrorPolicy& errorPolicy)
-        : EchoOnStreams(serializerFactory, serializerFactory, errorPolicy)
+        : EchoOnStreams(serializerFactory, serializerFactory, echoChannelRoutingAllRed, errorPolicy)
     {
         independentChannels = false;
     }
 
-    EchoOnStreams::EchoOnStreams(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoErrorPolicy& errorPolicy)
+    EchoOnStreams::EchoOnStreams(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoChannelRouting& routing, const EchoErrorPolicy& errorPolicy)
         : redSerializerFactory(redSerializerFactory)
         , blueSerializerFactory(blueSerializerFactory)
         , independentChannels(true)
+        , routing(routing)
         , errorPolicy(errorPolicy)
         , redLane(*this, EchoChannel::red)
         , blueLane(*this, EchoChannel::blue)
@@ -98,6 +99,11 @@ namespace services
         if (independentChannels && channel == EchoChannel::blue)
             return blueSerializerFactory;
         return redSerializerFactory;
+    }
+
+    EchoChannel EchoOnStreams::ChannelForService(uint32_t serviceId) const
+    {
+        return routing.ChannelForService(serviceId);
     }
 
     void EchoOnStreams::Reset()

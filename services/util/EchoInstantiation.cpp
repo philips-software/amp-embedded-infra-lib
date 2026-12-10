@@ -2,9 +2,9 @@
 
 namespace main_
 {
-    EchoOnSesame::EchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory)
+    EchoOnSesame::EchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing)
         : sesame(storage, serialCommunication)
-        , echo(sesame.windowed, redSerializerFactory, blueSerializerFactory)
+        , echo(sesame.windowed, redSerializerFactory, blueSerializerFactory, routing)
     {}
 
     void EchoOnSesame::Reset()

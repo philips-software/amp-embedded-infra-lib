@@ -138,7 +138,7 @@ public:
     std::string certificateRightPem{ infra::AsStdString(certificateRight.Pem()) };
     infra::BoundedVector<uint8_t>::WithMaxSize<512> certificateRightDer{ certificateRight.Der() };
 
-    services::EchoOnSesame echoOnSesameLeft{ securedLeft, serializerFactoryLeft, blueSerializerFactoryLeft, errorPolicy };
+    services::EchoOnSesame echoOnSesameLeft{ securedLeft, serializerFactoryLeft, blueSerializerFactoryLeft, services::echoChannelRoutingAllRed, errorPolicy };
     testing::StrictMock<EchoPolicyDiffieHellmanWithCryptoMbedTlsMock> echoPolicyLeft{ echoOnSesameLeft, echoOnSesameLeft, securedLeft, services::EchoPolicyDiffieHellman::KeyMaterial{ infra::MakeRange(certificateLeftDer), infra::MakeRange(privateKeyLeftDer), infra::MakeRange(rootCaCertificateDer) }, randomDataGenerator };
 };
 
@@ -151,7 +151,7 @@ public:
         Initialized();
     }
 
-    services::EchoOnSesame echoOnSesameRight{ securedRight, serializerFactoryRight, blueSerializerFactoryRight, errorPolicy };
+    services::EchoOnSesame echoOnSesameRight{ securedRight, serializerFactoryRight, blueSerializerFactoryRight, services::echoChannelRoutingAllRed, errorPolicy };
     testing::StrictMock<EchoPolicyDiffieHellmanWithCryptoMbedTlsMock> echoPolicyRight{ echoOnSesameRight, echoOnSesameRight, securedRight, services::EchoPolicyDiffieHellman::KeyMaterial{ infra::MakeRange(certificateRightDer), infra::MakeRange(privateKeyRightDer), infra::MakeRange(rootCaCertificateDer) }, randomDataGenerator };
 
     services::ServiceStubProxy serviceProxy{ echoOnSesameLeft };
@@ -269,7 +269,7 @@ class EchoPolicyDiffieHellmanAdversaryTest
     : public EchoPolicyDiffieHellmanTestBase
 {
 public:
-    services::EchoOnSesame echoPolicyRight{ securedRight, serializerFactoryRight, blueSerializerFactoryRight };
+    services::EchoOnSesame echoPolicyRight{ securedRight, serializerFactoryRight, blueSerializerFactoryRight, services::echoChannelRoutingAllRed };
     testing::StrictMock<DiffieHellmanKeyEstablishmentMock> keyEstablishment{ echoPolicyRight };
     sesame_security::DiffieHellmanKeyEstablishmentProxy proxy{ echoPolicyRight };
 

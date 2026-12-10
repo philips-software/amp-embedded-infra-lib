@@ -15,6 +15,11 @@ namespace services
         MOCK_METHOD(void, CancelRequestSend, (ServiceProxy & serviceProxy), (override));
         MOCK_METHOD(services::MethodSerializerFactory&, SerializerFactory, (EchoChannel channel), (override));
         MOCK_METHOD(void, SetPolicy, (EchoPolicy & policy), (override));
+
+        EchoChannel ChannelForService([[maybe_unused]] uint32_t serviceId) const override
+        {
+            return EchoChannel::red;
+        }
     };
 
     class EchoErrorPolicyMock

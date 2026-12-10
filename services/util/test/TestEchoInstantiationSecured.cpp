@@ -30,12 +30,12 @@ namespace
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<LeftSize> leftSerial{ serial.Server() };
         services::MethodSerializerFactory::OnHeap leftSerializerFactory;
         services::MethodSerializerFactory::OnHeap leftBlueSerializerFactory;
-        typename main_::EchoOnSesameSecuredSymmetricKey::WithMessageSize<LeftSize, 2>::WithCryptoMbedTls leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory, keyMaterialLeft, randomDataGenerator };
+        typename main_::EchoOnSesameSecuredSymmetricKey::WithMessageSize<LeftSize, 2>::WithCryptoMbedTls leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory, services::echoChannelRoutingAllRed, keyMaterialLeft, randomDataGenerator };
 
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<RightSize> rightSerial{ serial.Client() };
         services::MethodSerializerFactory::OnHeap rightSerializerFactory;
         services::MethodSerializerFactory::OnHeap rightBlueSerializerFactory;
-        typename main_::EchoOnSesameSecuredSymmetricKey::WithMessageSize<RightSize, 2>::WithCryptoMbedTls rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory, keyMaterialRight, randomDataGenerator };
+        typename main_::EchoOnSesameSecuredSymmetricKey::WithMessageSize<RightSize, 2>::WithCryptoMbedTls rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory, services::echoChannelRoutingAllRed, keyMaterialRight, randomDataGenerator };
 
         services::ServiceStubProxy serviceProxy{ leftEcho.echo };
         testing::StrictMock<services::ServiceStub> service{ rightEcho.echo };
@@ -181,13 +181,13 @@ namespace
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<LeftSize> leftSerial{ serial.Server() };
         services::MethodSerializerFactory::OnHeap leftSerializerFactory;
         services::MethodSerializerFactory::OnHeap leftBlueSerializerFactory;
-        typename main_::TracingEchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, LeftSize, 2> leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory, tracerLeft, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialLeft, randomDataGenerator };
+        typename main_::TracingEchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, LeftSize, 2> leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory, services::echoChannelRoutingAllRed, tracerLeft, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialLeft, randomDataGenerator };
 
         services::TracerWithPrefix tracerRight{ "Right                                                      ", services::GlobalTracer() };
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<RightSize> rightSerial{ serial.Client() };
         services::MethodSerializerFactory::OnHeap rightSerializerFactory;
         services::MethodSerializerFactory::OnHeap rightBlueSerializerFactory;
-        typename main_::TracingEchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory, tracerRight, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialRight, randomDataGenerator };
+        typename main_::TracingEchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory, services::echoChannelRoutingAllRed, tracerRight, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialRight, randomDataGenerator };
 
         services::ServiceStubProxy serviceProxy{ leftEcho.echo };
         testing::StrictMock<services::ServiceStub> service{ rightEcho.echo };
@@ -253,12 +253,12 @@ namespace
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<LeftSize> leftSerial{ serial.Server() };
         services::MethodSerializerFactory::OnHeap leftSerializerFactory;
         services::MethodSerializerFactory::OnHeap leftBlueSerializerFactory;
-        typename main_::EchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, LeftSize, 2> leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialLeft, randomDataGenerator };
+        typename main_::EchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, LeftSize, 2> leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory, services::echoChannelRoutingAllRed, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialLeft, randomDataGenerator };
 
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<RightSize> rightSerial{ serial.Client() };
         services::MethodSerializerFactory::OnHeap rightSerializerFactory;
         services::MethodSerializerFactory::OnHeap rightBlueSerializerFactory;
-        typename main_::EchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialRight, randomDataGenerator };
+        typename main_::EchoOnSesameSecuredDiffieHellman::WithCryptoAndMessageSize<services::CryptoMbedTls, RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory, services::echoChannelRoutingAllRed, services::echoErrorPolicyAbortOnMessageFormatError, services::immediatelyGranted, keyMaterialRight, randomDataGenerator };
 
         services::ServiceStubProxy serviceProxy{ leftEcho.echo };
         testing::StrictMock<services::ServiceStub> service{ rightEcho.echo };

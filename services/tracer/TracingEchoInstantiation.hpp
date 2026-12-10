@@ -16,7 +16,7 @@ namespace main_
         template<std::size_t MessageSize, uint8_t SplitBuffers = 2>
         struct WithMessageSize;
 
-        TracingEchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, services::Tracer& tracer);
+        TracingEchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, services::Tracer& tracer);
 
         void Reset();
 
@@ -35,8 +35,8 @@ namespace main_
         : private Sesame::Storage<MessageSize, SplitBuffers>
         , TracingEchoOnSesame
     {
-        WithMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, services::Tracer& tracer)
-            : TracingEchoOnSesame(static_cast<Sesame::StorageBase&>(*this), serialCommunication, redSerializerFactory, blueSerializerFactory, tracer)
+        WithMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, services::Tracer& tracer)
+            : TracingEchoOnSesame(static_cast<Sesame::StorageBase&>(*this), serialCommunication, redSerializerFactory, blueSerializerFactory, routing, tracer)
         {}
     };
 
@@ -46,7 +46,7 @@ namespace main_
     {
         TracingEchoOnUart(infra::BoundedConstString portName, services::Tracer& tracer, const hal::UartGeneric::Config& config = {})
             : uart(infra::AsStdString(portName), config)
-            , echoOnSesame(this->bufferedSerial, this->redSerializerFactory, this->blueSerializerFactory, tracer)
+            , echoOnSesame(this->bufferedSerial, this->redSerializerFactory, this->blueSerializerFactory, services::echoChannelRoutingAllRed, tracer)
         {}
 
         hal::UartGeneric uart;

@@ -64,6 +64,10 @@ namespace services
         return value;
     }
 
+    ServiceStub::ServiceStub(Echo& echo)
+        : ServiceStub(echo, echo.ChannelForService(serviceId))
+    {}
+
     ServiceStub::ServiceStub(Echo& echo, EchoChannel channel)
         : Service(echo, channel)
     {}
@@ -97,6 +101,10 @@ namespace services
                 return Rpc().SerializerFactory(Channel()).MakeDummyDeserializer(Rpc(), Channel());
         }
     }
+
+    ServiceStubProxy::ServiceStubProxy(services::Echo& echo)
+        : ServiceStubProxy(echo, echo.ChannelForService(serviceId))
+    {}
 
     ServiceStubProxy::ServiceStubProxy(services::Echo& echo, EchoChannel channel)
         : services::ServiceProxy(echo, maxMessageSize, channel)

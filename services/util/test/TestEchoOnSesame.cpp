@@ -57,11 +57,21 @@ private:
     static constexpr uint32_t idNoParameter = 1;
 };
 
-class EchoOnSesameTest
+namespace
+{
+    const std::array<services::EchoChannelRoute, 1> serviceStubOnBlue{ { { services::ServiceStub::serviceId, services::EchoChannel::blue } } };
+    const services::EchoChannelRoutingTable serviceStubOnBlueRouting{ infra::MakeRange(serviceStubOnBlue) };
+}
+
+class EchoOnSesameFixture
     : public testing::Test
     , public infra::EventDispatcherWithWeakPtrFixture
 {
 public:
+    explicit EchoOnSesameFixture(const services::EchoChannelRouting& routing)
+        : echo{ sesame, serializerFactory, blueSerializerFactory, routing, errorPolicy }
+    {}
+
     void ReceiveMessage(infra::ConstByteRange data)
     {
         sesame.GetObserver().ReceivedMessage(reader.Emplace(data));
@@ -76,7 +86,7 @@ public:
     services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy> blueSerializerFactory;
     testing::StrictMock<services::EchoErrorPolicyMock> errorPolicy;
     testing::StrictMock<services::SesameMock> sesame;
-    services::EchoOnSesame echo{ sesame, serializerFactory, blueSerializerFactory, errorPolicy };
+    services::EchoOnSesame echo;
 
     services::ServiceStubProxy serviceProxy{ echo };
     testing::StrictMock<services::ServiceStub> service{ echo };
@@ -84,6 +94,24 @@ public:
     infra::SharedOptional<testing::StrictMock<services::MethodSerializerMock>> serializer;
     infra::SharedOptional<infra::ByteInputStreamReader> reader;
     infra::SharedOptional<infra::ByteInputStreamReader> blueReader;
+};
+
+class EchoOnSesameTest
+    : public EchoOnSesameFixture
+{
+public:
+    EchoOnSesameTest()
+        : EchoOnSesameFixture{ services::echoChannelRoutingAllRed }
+    {}
+};
+
+class EchoOnSesameBlueTest
+    : public EchoOnSesameFixture
+{
+public:
+    EchoOnSesameBlueTest()
+        : EchoOnSesameFixture{ serviceStubOnBlueRouting }
+    {}
 };
 
 TEST_F(EchoOnSesameTest, invoke_service_proxy_method)
@@ -103,9 +131,8 @@ TEST_F(EchoOnSesameTest, invoke_service_proxy_method)
     EXPECT_EQ((std::vector<uint8_t>{ 1, (1 << 3) | 2, 2, 8, 5 }), (std::vector<uint8_t>(writer.Processed().begin(), writer.Processed().end())));
 }
 
-TEST_F(EchoOnSesameTest, invoke_service_proxy_method_on_blue_channel_when_mapped)
+TEST_F(EchoOnSesameBlueTest, invoke_service_proxy_method_on_blue_channel_when_mapped)
 {
-    serviceProxy.SetChannel(services::EchoChannel::blue);
     EXPECT_CALL(sesame, ResetReading());
     sesame.GetObserver().Initialized();
 
@@ -204,10 +231,8 @@ TEST_F(EchoOnSesameTest, service_method_is_invoked)
     ReceiveMessage(infra::ConstructBin()({ 1, (1 << 3) | 2, 2, 8, 5 }).Range());
 }
 
-TEST_F(EchoOnSesameTest, service_method_is_invoked_only_on_configured_channel)
+TEST_F(EchoOnSesameBlueTest, service_method_is_invoked_only_on_configured_channel)
 {
-    service.SetChannel(services::EchoChannel::blue);
-
     EXPECT_CALL(service, Method(5)).WillOnce(testing::Invoke([this]()
         {
             service.MethodDone();
@@ -216,19 +241,19 @@ TEST_F(EchoOnSesameTest, service_method_is_invoked_only_on_configured_channel)
     ReceiveMessageOnChannel(infra::ConstructBin()({ 1, (1 << 3) | 2, 2, 8, 5 }).Range(), services::SesameChannel::blue);
 }
 
-TEST_F(EchoOnSesameTest, red_channel_congestion_does_not_block_blue_channel_receive_and_later_recovers)
+TEST_F(EchoOnSesameBlueTest, red_channel_congestion_does_not_block_blue_channel_receive_and_later_recovers)
 {
     EXPECT_CALL(sesame, ResetReading());
     sesame.GetObserver().Initialized();
 
     EXPECT_CALL(sesame, MaxSendMessageSize()).WillOnce(testing::Return(1000));
+    services::ServiceStubProxy redServiceProxy{ echo, services::EchoChannel::red };
     EXPECT_CALL(sesame, RequestSendMessage(98, services::SesameChannel::red));
-    serviceProxy.RequestSend([this]()
+    redServiceProxy.RequestSend([&redServiceProxy]()
         {
-            serviceProxy.Method(6);
+            redServiceProxy.Method(6);
         });
 
-    service.SetChannel(services::EchoChannel::blue);
     EXPECT_CALL(service, Method(5)).WillOnce(testing::Invoke([this]()
         {
             service.MethodDone();
@@ -263,10 +288,8 @@ TEST_F(EchoOnSesameTest, split_service_method_bytes_is_invoked)
     ReceiveMessage(infra::ConstructBin()({ 3, 4 }).Range());
 }
 
-TEST_F(EchoOnSesameTest, split_blue_service_method_bytes_is_invoked)
+TEST_F(EchoOnSesameBlueTest, split_blue_service_method_bytes_is_invoked)
 {
-    service.SetChannel(services::EchoChannel::blue);
-
     EXPECT_CALL(service, MethodBytes(testing::_)).WillOnce(testing::Invoke([this](const infra::BoundedVector<uint8_t>& v)
         {
             const infra::BoundedVector<uint8_t>::WithMaxSize<4> bytes{ { 1, 2, 3, 4 } };
@@ -277,9 +300,8 @@ TEST_F(EchoOnSesameTest, split_blue_service_method_bytes_is_invoked)
     ReceiveMessageOnChannel(infra::ConstructBin()({ 3, 4 }).Range(), services::SesameChannel::blue);
 }
 
-TEST_F(EchoOnSesameTest, incomplete_blue_message_does_not_block_red_message)
+TEST_F(EchoOnSesameBlueTest, incomplete_blue_message_does_not_block_red_message)
 {
-    service.SetChannel(services::EchoChannel::blue);
     testing::StrictMock<TestService2Mock> redService{ echo };
     const std::array<uint8_t, 7> blueFirstPart{ 1, (4 << 3) | 2, 6, 10, 4, 1, 2 };
     const std::array<uint8_t, 2> blueLastPart{ 3, 4 };

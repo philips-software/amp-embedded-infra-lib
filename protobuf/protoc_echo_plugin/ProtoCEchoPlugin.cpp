@@ -1159,13 +1159,7 @@ namespace application
         auto constructors = std::make_shared<Access>("public");
         auto constructor = std::make_shared<Constructor>(service->name, "", 0);
         constructor->Parameter("services::Echo& echo");
-        constructor->Initializer("services::Service(echo)");
-        constructors->Add(constructor);
-
-        constructor = std::make_shared<Constructor>(service->name, "", 0);
-        constructor->Parameter("services::Echo& echo");
-        constructor->Parameter("services::EchoChannel channel");
-        constructor->Initializer("services::Service(echo, channel)");
+        constructor->Initializer("services::Service(echo, echo.ChannelForService(serviceId))");
         constructors->Add(constructor);
         serviceFormatter->Add(constructors);
     }
@@ -1175,13 +1169,7 @@ namespace application
         auto constructors = std::make_shared<Access>("public");
         auto constructor = std::make_shared<Constructor>(service->name + "Proxy", "", 0);
         constructor->Parameter("services::Echo& echo");
-        constructor->Initializer("services::ServiceProxy(echo, maxMessageSize)");
-        constructors->Add(constructor);
-
-        constructor = std::make_shared<Constructor>(service->name + "Proxy", "", 0);
-        constructor->Parameter("services::Echo& echo");
-        constructor->Parameter("services::EchoChannel channel");
-        constructor->Initializer("services::ServiceProxy(echo, maxMessageSize, channel)");
+        constructor->Initializer("services::ServiceProxy(echo, maxMessageSize, echo.ChannelForService(serviceId))");
         constructors->Add(constructor);
         serviceProxyFormatter->Add(constructors);
     }

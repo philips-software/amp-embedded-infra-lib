@@ -1,8 +1,33 @@
 #include "protobuf/echo/Echo.hpp"
 #include "infra/util/ReallyAssert.hpp"
+#include <algorithm>
 
 namespace services
 {
+    const EchoChannelRoutingAllRed echoChannelRoutingAllRed;
+
+    EchoChannel EchoChannelRoutingAllRed::ChannelForService([[maybe_unused]] uint32_t serviceId) const
+    {
+        return EchoChannel::red;
+    }
+
+    EchoChannelRoutingTable::EchoChannelRoutingTable(infra::MemoryRange<const EchoChannelRoute> routes)
+        : routes{ routes }
+    {}
+
+    EchoChannel EchoChannelRoutingTable::ChannelForService(uint32_t serviceId) const
+    {
+        auto route = std::find_if(routes.begin(), routes.end(), [serviceId](const EchoChannelRoute& route)
+            {
+                return route.serviceId == serviceId;
+            });
+
+        if (route == routes.end())
+            return EchoChannel::red;
+
+        return route->channel;
+    }
+
     void Service::MethodDone()
     {
         Rpc().ServiceDone(Channel());
@@ -16,11 +41,6 @@ namespace services
     EchoChannel Service::Channel() const
     {
         return channel;
-    }
-
-    void Service::SetChannel(EchoChannel channel)
-    {
-        this->channel = channel;
     }
 
     Echo& Service::Rpc()
@@ -84,11 +104,6 @@ namespace services
     EchoChannel ServiceProxy::Channel() const
     {
         return channel;
-    }
-
-    void ServiceProxy::SetChannel(EchoChannel channel)
-    {
-        this->channel = channel;
     }
 
     void ServiceProxy::SetSerializer(const infra::SharedPtr<MethodSerializer>& serializer)

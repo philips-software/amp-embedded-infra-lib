@@ -200,6 +200,7 @@ namespace application
         void ServiceDone(services::EchoChannel channel) override;
         void CancelRequestSend(services::ServiceProxy& serviceProxy) override;
         services::MethodSerializerFactory& SerializerFactory(services::EchoChannel channel) override;
+        services::EchoChannel ChannelForService(uint32_t serviceId) const override;
 
     private:
         struct MessageTokens

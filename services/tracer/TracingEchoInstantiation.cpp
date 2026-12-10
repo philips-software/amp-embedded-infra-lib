@@ -2,10 +2,10 @@
 
 namespace main_
 {
-    TracingEchoOnSesame::TracingEchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, services::Tracer& tracer)
+    TracingEchoOnSesame::TracingEchoOnSesame(Sesame::StorageBase& storage, hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, services::Tracer& tracer)
         : cobs(storage.cobsSendMessage, storage.cobsReceivedMessage, serialCommunication)
         , windowed(storage.windowedRedReceivedMessage, storage.windowedBlueReceivedMessage, storage.windowedReceiveBuffers, cobs)
-        , echo(redSerializerFactory, blueSerializerFactory, services::echoErrorPolicyAbort, tracer, windowed)
+        , echo(redSerializerFactory, blueSerializerFactory, routing, services::echoErrorPolicyAbort, tracer, windowed)
     {}
 
     void TracingEchoOnSesame::Reset()

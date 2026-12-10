@@ -3,11 +3,12 @@
 #include "infra/stream/ByteOutputStream.hpp"
 #include "infra/stream/StdVectorOutputStream.hpp"
 #include "infra/util/SharedPtr.hpp"
+#include "protobuf/echo/Echo.hpp"
 #include "protobuf/echo/EchoOnStreams.hpp"
 #include "protobuf/echo/Serialization.hpp"
 #include "protobuf/echo/test_doubles/DeferredSendEchoPolicy.hpp"
-#include "protobuf/echo/test_doubles/EchoSingleLoopback.hpp"
 #include "protobuf/echo/test_doubles/EchoMock.hpp"
+#include "protobuf/echo/test_doubles/EchoSingleLoopback.hpp"
 #include "protobuf/echo/test_doubles/ServiceStub.hpp"
 #include "gmock/gmock.h"
 
@@ -22,13 +23,13 @@ namespace services
         MOCK_METHOD(infra::SharedPtr<MethodSerializer>, GrantSend, (ServiceProxy & proxy), (override));
         MOCK_METHOD(infra::SharedPtr<MethodDeserializer>, StartingMethod, (EchoChannel channel, uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer), (override));
         MOCK_METHOD(void, RequestSendStream, (std::size_t size, EchoChannel channel), (override));
-        MOCK_METHOD(void, MethodContents, (EchoChannel channel, infra::SharedPtr<infra::StreamReaderWithRewinding> && reader), (override));
+        MOCK_METHOD(void, MethodContents, (EchoChannel channel, infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader), (override));
         MOCK_METHOD(void, ReleaseDeserializer, (EchoChannel channel), (override));
 
         using EchoOnStreams::DataReceived;
         using EchoOnStreams::Initialized;
-        using EchoOnStreams::ResetReading;
         using EchoOnStreams::Reset;
+        using EchoOnStreams::ResetReading;
         using EchoOnStreams::SendStreamAvailable;
 
         infra::SharedPtr<MethodSerializer> InheritedGrantSend(ServiceProxy& proxy)
@@ -118,11 +119,16 @@ TEST_F(EchoOnStreamsTest, ReleaseReader_with_data_in_buffer)
 
 TEST(EchoSingleLoopbackTest, blue_request_uses_blue_send_stream)
 {
-    services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy> redSerializerFactory;
-    services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy> blueSerializerFactory;
-    application::EchoSingleLoopback echo{ redSerializerFactory, blueSerializerFactory };
-    services::ServiceStub service{ echo, services::EchoChannel::blue };
-    services::ServiceStubProxy serviceProxy{ echo, services::EchoChannel::blue };
+    using Routes = services::EchoChannelRoutes<services::EchoChannelServices<services::EchoChannel::blue, services::ServiceStub, services::ServiceStubProxy>>;
+    Routes::Routing routing;
+    Routes::RedSerializerFactory redSerializerFactory;
+    Routes::BlueSerializerFactory blueSerializerFactory;
+    application::EchoSingleLoopback echo{ redSerializerFactory, blueSerializerFactory, routing };
+    services::ServiceStub service{ echo };
+    services::ServiceStubProxy serviceProxy{ echo };
+
+    EXPECT_THAT(service.Channel(), testing::Eq(services::EchoChannel::blue));
+    EXPECT_THAT(serviceProxy.Channel(), testing::Eq(services::EchoChannel::blue));
 
     serviceProxy.RequestSend([&serviceProxy]()
         {

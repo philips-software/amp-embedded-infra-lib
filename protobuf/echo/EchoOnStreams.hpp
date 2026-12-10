@@ -23,7 +23,7 @@ namespace services
     {
     public:
         explicit EchoOnStreams(services::MethodSerializerFactory& serializerFactory, const EchoErrorPolicy& errorPolicy = echoErrorPolicyAbortOnMessageFormatError);
-        EchoOnStreams(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoErrorPolicy& errorPolicy = echoErrorPolicyAbortOnMessageFormatError);
+        EchoOnStreams(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoChannelRouting& routing, const EchoErrorPolicy& errorPolicy = echoErrorPolicyAbortOnMessageFormatError);
         ~EchoOnStreams();
 
         void SetPolicy(EchoPolicy& policy) override;
@@ -31,6 +31,7 @@ namespace services
         void ServiceDone(EchoChannel channel) override;
         void CancelRequestSend(ServiceProxy& serviceProxy) override;
         services::MethodSerializerFactory& SerializerFactory(EchoChannel channel) override;
+        EchoChannel ChannelForService(uint32_t serviceId) const override;
 
     protected:
         virtual void Reset();
@@ -111,6 +112,7 @@ namespace services
         services::MethodSerializerFactory& redSerializerFactory;
         services::MethodSerializerFactory& blueSerializerFactory;
         bool independentChannels;
+        const EchoChannelRouting& routing;
         const EchoErrorPolicy& errorPolicy;
         EchoPolicy* policy = &defaultPolicy;
         Lane redLane;

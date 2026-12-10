@@ -27,8 +27,8 @@ namespace services
         , SesameObserver(subject)
     {}
 
-    EchoOnSesame::EchoOnSesame(Sesame& subject, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoErrorPolicy& errorPolicy)
-        : EchoOnStreams(redSerializerFactory, blueSerializerFactory, errorPolicy)
+    EchoOnSesame::EchoOnSesame(Sesame& subject, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const EchoErrorPolicy& errorPolicy)
+        : EchoOnStreams(redSerializerFactory, blueSerializerFactory, routing, errorPolicy)
         , SesameObserver(subject)
     {}
 

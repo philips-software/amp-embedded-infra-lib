@@ -501,6 +501,11 @@ namespace application
         return serializerFactory;
     }
 
+    services::EchoChannel Console::ChannelForService([[maybe_unused]] uint32_t serviceId) const
+    {
+        return services::EchoChannel::red;
+    }
+
     void Console::MethodReceived(const EchoService& service, const EchoMethod& method, infra::ProtoParser&& parser)
     {
         std::cout << "Received " << service.name << "." << method.name << "(";

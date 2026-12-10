@@ -219,7 +219,7 @@ namespace services
         template<class... Args>
         TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& serializerFactory, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args);
         template<class... Args>
-        TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args);
+        TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args);
 
         void Reset() override;
 
@@ -245,9 +245,9 @@ namespace services
 
     template<class Descendant>
     template<class... Args>
-    TracingEchoOnStreamsDescendant<Descendant>::TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args)
+    TracingEchoOnStreamsDescendant<Descendant>::TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args)
         : detail::TracingEchoOnStreamsDescendantHelperHolder(tracer)
-        , Descendant(std::forward<Args>(args)..., redSerializerFactory, blueSerializerFactory, errorPolicy)
+        , Descendant(std::forward<Args>(args)..., redSerializerFactory, blueSerializerFactory, routing, errorPolicy)
     {}
 
     template<class Descendant>

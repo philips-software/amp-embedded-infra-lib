@@ -5,6 +5,7 @@
 #include "services/util/EchoInstantiation.hpp"
 #include "services/util/SerialCommunicationLoopback.hpp"
 #include "gmock/gmock.h"
+#include <array>
 
 namespace
 {
@@ -12,17 +13,22 @@ namespace
     class EchoInstantiation
     {
     public:
+        explicit EchoInstantiation(const services::EchoChannelRouting& routing = services::echoChannelRoutingAllRed)
+            : leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory, routing }
+            , rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory, routing }
+        {}
+
         services::SerialCommunicationLoopback serial;
 
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<LeftSize> leftSerial{ serial.Server() };
         services::MethodSerializerFactory::OnHeap leftSerializerFactory;
         services::MethodSerializerFactory::OnHeap leftBlueSerializerFactory;
-        main_::EchoOnSesame::WithMessageSize<LeftSize, 2> leftEcho{ leftSerial, leftSerializerFactory, leftBlueSerializerFactory };
+        main_::EchoOnSesame::WithMessageSize<LeftSize, 2> leftEcho;
 
         hal::BufferedSerialCommunicationOnUnbuffered::WithStorage<RightSize> rightSerial{ serial.Client() };
         services::MethodSerializerFactory::OnHeap rightSerializerFactory;
         services::MethodSerializerFactory::OnHeap rightBlueSerializerFactory;
-        main_::EchoOnSesame::WithMessageSize<RightSize, 2> rightEcho{ rightSerial, rightSerializerFactory, rightBlueSerializerFactory };
+        main_::EchoOnSesame::WithMessageSize<RightSize, 2> rightEcho;
     };
 }
 
@@ -82,6 +88,10 @@ class EchoForwarderTest
     , public EchoInstantiation<256, 256>
 {
 public:
+    explicit EchoForwarderTest(const services::EchoChannelRouting& routing = services::echoChannelRoutingAllRed)
+        : EchoInstantiation<256, 256>{ routing }
+    {}
+
     void ExpectAndSendRoundTrip(services::EchoChannel nodeChannel)
     {
         services::ServiceStubProxy indication{ rightEcho.echo, nodeChannel };
@@ -123,8 +133,23 @@ TEST_F(EchoForwarderTest, forwards_round_trip_on_default_red_channel)
     ExpectAndSendRoundTrip(services::EchoChannel::red);
 }
 
-TEST_F(EchoForwarderTest, forwards_round_trip_on_configured_blue_channel)
+namespace
 {
-    forwarder.AddService(services::ServiceStub::serviceId, services::ServiceStub::serviceId, services::EchoChannel::blue);
+    const std::array<services::EchoChannelRoute, 1> serviceStubOnBlue{ { { services::ServiceStub::serviceId, services::EchoChannel::blue } } };
+    const services::EchoChannelRoutingTable serviceStubOnBlueRouting{ infra::MakeRange(serviceStubOnBlue) };
+}
+
+class EchoForwarderBlueTest
+    : public EchoForwarderTest
+{
+public:
+    EchoForwarderBlueTest()
+        : EchoForwarderTest{ serviceStubOnBlueRouting }
+    {}
+};
+
+TEST_F(EchoForwarderBlueTest, forwards_round_trip_on_routed_blue_channel)
+{
+    forwarder.AddService(services::ServiceStub::serviceId, services::ServiceStub::serviceId);
     ExpectAndSendRoundTrip(services::EchoChannel::blue);
 }
