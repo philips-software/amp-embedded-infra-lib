@@ -515,6 +515,13 @@ namespace services
 
     err_t ListenerLwIp::Accept(tcp_pcb* newPcb, err_t err)
     {
+        // lwIP passes no pcb when it has none left for an incoming connection
+        if (newPcb == nullptr)
+        {
+            services::GlobalTracer().Trace() << "ListenerLwIp::Accept no pcb available for new connection";
+            return ERR_VAL;
+        }
+
         tcp_accepted(listenPort);
         services::GlobalTracer().Trace() << "ListenerLwIp::Accept accepted new connection from " << IpAddressLwIp::Convert(newPcb->remote_ip);
         ip_set_option(newPcb, SOF_REUSEADDR);
