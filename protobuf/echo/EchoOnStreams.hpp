@@ -68,9 +68,9 @@ namespace services
             std::size_t& size;
         };
 
-        struct Lane
+        struct ChannelState
         {
-            Lane(EchoOnStreams& owner, EchoChannel channel);
+            ChannelState(EchoOnStreams& owner, EchoChannel channel);
 
             EchoOnStreams& owner;
             EchoChannel channel;
@@ -93,18 +93,18 @@ namespace services
         };
 
     private:
-        Lane& LaneFor(EchoChannel channel);
-        const Lane& LaneFor(EchoChannel channel) const;
-        void TryGrantSend(Lane& lane);
-        void StreamWriterDone(Lane& lane);
-        void DataReceivedInReader(Lane& lane);
-        void StartReceiveMessage(Lane& lane);
-        void ContinueReceiveMessage(Lane& lane);
-        void StartMethod(Lane& lane, uint32_t serviceId, uint32_t methodId, uint32_t size);
-        void LimitedReaderDone(Lane& lane);
-        void ReleaseReader(Lane& lane);
-        void ResetLane(Lane& lane);
-        void InitializedLane(Lane& lane);
+        ChannelState& StateForChannel(EchoChannel channel);
+        const ChannelState& StateForChannel(EchoChannel channel) const;
+        void TryGrantSend(ChannelState& channelState);
+        void StreamWriterDone(ChannelState& channelState);
+        void DataReceivedInReader(ChannelState& channelState);
+        void StartReceiveMessage(ChannelState& channelState);
+        void ContinueReceiveMessage(ChannelState& channelState);
+        void StartMethod(ChannelState& channelState, uint32_t serviceId, uint32_t methodId, uint32_t size);
+        void LimitedReaderDone(ChannelState& channelState);
+        void ReleaseReader(ChannelState& channelState);
+        void ResetChannel(ChannelState& channelState);
+        void InitializedChannel(ChannelState& channelState);
 
     private:
         static EchoPolicy defaultPolicy;
@@ -115,8 +115,8 @@ namespace services
         const EchoChannelRouting& routing;
         const EchoErrorPolicy& errorPolicy;
         EchoPolicy* policy = &defaultPolicy;
-        Lane redLane;
-        Lane blueLane;
+        ChannelState redChannel;
+        ChannelState blueChannel;
     };
 }
 

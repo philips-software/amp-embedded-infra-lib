@@ -21,7 +21,7 @@ namespace services
 {
     EchoPolicy EchoOnStreams::defaultPolicy;
 
-    EchoOnStreams::Lane::Lane(EchoOnStreams& owner, EchoChannel channel)
+    EchoOnStreams::ChannelState::ChannelState(EchoOnStreams& owner, EchoChannel channel)
         : owner(owner)
         , channel(channel)
         , countingSentWriter([this]()
@@ -42,8 +42,8 @@ namespace services
         , independentChannels(true)
         , routing(routing)
         , errorPolicy(errorPolicy)
-        , redLane(*this, EchoChannel::red)
-        , blueLane(*this, EchoChannel::blue)
+        , redChannel(*this, EchoChannel::red)
+        , blueChannel(*this, EchoChannel::blue)
     {}
 
     EchoOnStreams::~EchoOnStreams()
@@ -58,35 +58,35 @@ namespace services
 
     void EchoOnStreams::RequestSend(ServiceProxy& serviceProxy)
     {
-        auto& lane = LaneFor(serviceProxy.Channel());
-        policy->RequestSend(serviceProxy, [this, &lane](services::ServiceProxy& proxy)
+        auto& channelState = StateForChannel(serviceProxy.Channel());
+        policy->RequestSend(serviceProxy, [this, &channelState](services::ServiceProxy& proxy)
             {
-                assert(!lane.sendRequesters.has_element(proxy));
-                lane.sendRequesters.push_back(proxy);
+                assert(!channelState.sendRequesters.has_element(proxy));
+                channelState.sendRequesters.push_back(proxy);
 
-                TryGrantSend(lane);
+                TryGrantSend(channelState);
             });
     }
 
     void EchoOnStreams::ServiceDone(EchoChannel channel)
     {
-        auto& lane = LaneFor(channel);
-        if (lane.methodDeserializer != nullptr)
-            ReleaseDeserializer(lane.channel);
+        auto& channelState = StateForChannel(channel);
+        if (channelState.methodDeserializer != nullptr)
+            ReleaseDeserializer(channelState.channel);
 
-        if (lane.readerPtr != nullptr)
-            DataReceivedInReader(lane);
+        if (channelState.readerPtr != nullptr)
+            DataReceivedInReader(channelState);
     }
 
     void EchoOnStreams::CancelRequestSend(ServiceProxy& serviceProxy)
     {
-        auto& lane = LaneFor(serviceProxy.Channel());
-        if (lane.sendRequesters.has_element(serviceProxy))
-            lane.sendRequesters.erase(serviceProxy);
-        else if (&serviceProxy == lane.sendingProxy)
+        auto& channelState = StateForChannel(serviceProxy.Channel());
+        if (channelState.sendRequesters.has_element(serviceProxy))
+            channelState.sendRequesters.erase(serviceProxy);
+        else if (&serviceProxy == channelState.sendingProxy)
         {
-            lane.sendingProxy = nullptr;
-            lane.skipNextStream = true;
+            channelState.sendingProxy = nullptr;
+            channelState.skipNextStream = true;
         }
         else if (policy->PendingRequestSend(serviceProxy))
             policy->CancelRequestSend(serviceProxy);
@@ -108,41 +108,41 @@ namespace services
 
     void EchoOnStreams::Reset()
     {
-        redLane.countingSentWriter.OnAllocatable(infra::emptyFunction);
-        blueLane.countingSentWriter.OnAllocatable(infra::emptyFunction);
+        redChannel.countingSentWriter.OnAllocatable(infra::emptyFunction);
+        blueChannel.countingSentWriter.OnAllocatable(infra::emptyFunction);
         ResetReading();
-        really_assert(redLane.countingSentWriter.Allocatable());
-        really_assert(blueLane.countingSentWriter.Allocatable());
-        redLane.countingSentWriter.OnAllocatable([this]()
+        really_assert(redChannel.countingSentWriter.Allocatable());
+        really_assert(blueChannel.countingSentWriter.Allocatable());
+        redChannel.countingSentWriter.OnAllocatable([this]()
             {
-                StreamWriterDone(redLane);
+                StreamWriterDone(redChannel);
             });
-        blueLane.countingSentWriter.OnAllocatable([this]()
+        blueChannel.countingSentWriter.OnAllocatable([this]()
             {
-                StreamWriterDone(blueLane);
+                StreamWriterDone(blueChannel);
             });
 
-        ResetLane(redLane);
-        ResetLane(blueLane);
+        ResetChannel(redChannel);
+        ResetChannel(blueChannel);
     }
 
-    void EchoOnStreams::ResetLane(Lane& lane)
+    void EchoOnStreams::ResetChannel(ChannelState& channelState)
     {
-        while (!lane.sendRequesters.empty())
-            lane.sendRequesters.front().CancelRequestSend();
+        while (!channelState.sendRequesters.empty())
+            channelState.sendRequesters.front().CancelRequestSend();
 
-        if (lane.sendingProxy != nullptr)
-            lane.sendingProxy->CancelRequestSend();
+        if (channelState.sendingProxy != nullptr)
+            channelState.sendingProxy->CancelRequestSend();
 
-        lane.sendingProxy = nullptr;
-        lane.methodSerializer = nullptr;
-        lane.partlySent = false;
-        lane.skipNextStream = false;
-        lane.delayDataReceived = false;
-        lane.delayedDataReceived = false;
-        lane.limitedReader.reset();
-        if (lane.methodDeserializer != nullptr)
-            ReleaseDeserializer(lane.channel);
+        channelState.sendingProxy = nullptr;
+        channelState.methodSerializer = nullptr;
+        channelState.partlySent = false;
+        channelState.skipNextStream = false;
+        channelState.delayDataReceived = false;
+        channelState.delayedDataReceived = false;
+        channelState.limitedReader.reset();
+        if (channelState.methodDeserializer != nullptr)
+            ReleaseDeserializer(channelState.channel);
     }
 
     infra::SharedPtr<MethodSerializer> EchoOnStreams::GrantSend(ServiceProxy& proxy)
@@ -157,149 +157,149 @@ namespace services
 
     void EchoOnStreams::SendStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer, EchoChannel channel)
     {
-        auto& lane = LaneFor(channel);
-        if (lane.skipNextStream)
+        auto& channelState = StateForChannel(channel);
+        if (channelState.skipNextStream)
         {
-            lane.skipNextStream = false;
-            TryGrantSend(lane);
+            channelState.skipNextStream = false;
+            TryGrantSend(channelState);
         }
         else
         {
-            if (lane.methodSerializer == nullptr)
+            if (channelState.methodSerializer == nullptr)
             {
-                lane.methodSerializer = GrantSend(*lane.sendingProxy);
-                policy->GrantingSend(*lane.sendingProxy);
+                channelState.methodSerializer = GrantSend(*channelState.sendingProxy);
+                policy->GrantingSend(*channelState.sendingProxy);
             }
 
-            really_assert(lane.countingSentWriter.Allocatable());
-            auto countingSentWriter = lane.countingSentWriter.Emplace(std::move(writer), lane.sendingProxySize);
-            lane.partlySent = lane.methodSerializer->Serialize(infra::MakeContainedSharedObject(*countingSentWriter->writer, countingSentWriter));
+            really_assert(channelState.countingSentWriter.Allocatable());
+            auto countingSentWriter = channelState.countingSentWriter.Emplace(std::move(writer), channelState.sendingProxySize);
+            channelState.partlySent = channelState.methodSerializer->Serialize(infra::MakeContainedSharedObject(*countingSentWriter->writer, countingSentWriter));
         }
     }
 
-    void EchoOnStreams::StreamWriterDone(Lane& lane)
+    void EchoOnStreams::StreamWriterDone(ChannelState& channelState)
     {
-        if (lane.partlySent)
-            RequestSendStream(lane.sendingProxySize, lane.channel);
+        if (channelState.partlySent)
+            RequestSendStream(channelState.sendingProxySize, channelState.channel);
         else
         {
-            lane.sendingProxy = nullptr;
-            lane.methodSerializer = nullptr;
-            TryGrantSend(lane);
+            channelState.sendingProxy = nullptr;
+            channelState.methodSerializer = nullptr;
+            TryGrantSend(channelState);
         }
     }
 
     void EchoOnStreams::DataReceived(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, EchoChannel channel)
     {
-        auto& lane = LaneFor(channel);
-        really_assert(lane.readerPtr == nullptr);
-        lane.readerPtr = std::move(reader);
-        lane.bufferedReader.emplace(lane.receiveBuffer, *lane.readerPtr);
+        auto& channelState = StateForChannel(channel);
+        really_assert(channelState.readerPtr == nullptr);
+        channelState.readerPtr = std::move(reader);
+        channelState.bufferedReader.emplace(channelState.receiveBuffer, *channelState.readerPtr);
 
-        if (!lane.delayDataReceived)
-            DataReceivedInReader(lane);
+        if (!channelState.delayDataReceived)
+            DataReceivedInReader(channelState);
         else
-            lane.delayedDataReceived = true;
+            channelState.delayedDataReceived = true;
     }
 
-    void EchoOnStreams::ReleaseReader(Lane& lane)
+    void EchoOnStreams::ReleaseReader(ChannelState& channelState)
     {
-        while (lane.readerPtr != nullptr && !lane.readerPtr->Empty())
-            lane.readerPtr->ExtractContiguousRange(std::numeric_limits<std::size_t>::max());
+        while (channelState.readerPtr != nullptr && !channelState.readerPtr->Empty())
+            channelState.readerPtr->ExtractContiguousRange(std::numeric_limits<std::size_t>::max());
 
-        lane.limitedReaderAccess.SetAction(infra::emptyFunction);
-        lane.bufferedReader.reset();
-        lane.readerPtr = nullptr;
+        channelState.limitedReaderAccess.SetAction(infra::emptyFunction);
+        channelState.bufferedReader.reset();
+        channelState.readerPtr = nullptr;
     }
 
     void EchoOnStreams::Initialized()
     {
         for (auto channel : { EchoChannel::red, EchoChannel::blue })
-            InitializedLane(LaneFor(channel));
+            InitializedChannel(StateForChannel(channel));
     }
 
-    void EchoOnStreams::InitializedLane(Lane& lane)
+    void EchoOnStreams::InitializedChannel(ChannelState& channelState)
     {
-        if (lane.partlySent)
+        if (channelState.partlySent)
         {
-            lane.sendingProxy = nullptr;
-            lane.methodSerializer = nullptr;
-            lane.skipNextStream = true;
+            channelState.sendingProxy = nullptr;
+            channelState.methodSerializer = nullptr;
+            channelState.skipNextStream = true;
         }
 
-        ReleaseReader(lane);
-        lane.limitedReader.reset();
-        if (lane.methodDeserializer != nullptr)
-            ReleaseDeserializer(lane.channel);
+        ReleaseReader(channelState);
+        channelState.limitedReader.reset();
+        if (channelState.methodDeserializer != nullptr)
+            ReleaseDeserializer(channelState.channel);
     }
 
     void EchoOnStreams::ReleaseDeserializer(EchoChannel channel)
     {
-        LaneFor(channel).methodDeserializer = nullptr;
+        StateForChannel(channel).methodDeserializer = nullptr;
     }
 
     void EchoOnStreams::ResetReading()
     {
-        ReleaseReader(redLane);
-        ReleaseReader(blueLane);
+        ReleaseReader(redChannel);
+        ReleaseReader(blueChannel);
     }
 
     void EchoOnStreams::MethodContents(EchoChannel channel, infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
     {
-        LaneFor(channel).methodDeserializer->MethodContents(std::move(reader));
+        StateForChannel(channel).methodDeserializer->MethodContents(std::move(reader));
     }
 
-    EchoOnStreams::Lane& EchoOnStreams::LaneFor(EchoChannel channel)
+    EchoOnStreams::ChannelState& EchoOnStreams::StateForChannel(EchoChannel channel)
     {
         if (independentChannels && channel == EchoChannel::blue)
-            return blueLane;
-        return redLane;
+            return blueChannel;
+        return redChannel;
     }
 
-    const EchoOnStreams::Lane& EchoOnStreams::LaneFor(EchoChannel channel) const
+    const EchoOnStreams::ChannelState& EchoOnStreams::StateForChannel(EchoChannel channel) const
     {
         if (independentChannels && channel == EchoChannel::blue)
-            return blueLane;
-        return redLane;
+            return blueChannel;
+        return redChannel;
     }
 
-    void EchoOnStreams::TryGrantSend(Lane& lane)
+    void EchoOnStreams::TryGrantSend(ChannelState& channelState)
     {
-        if (!lane.skipNextStream && lane.sendingProxy == nullptr && !lane.sendRequesters.empty())
+        if (!channelState.skipNextStream && channelState.sendingProxy == nullptr && !channelState.sendRequesters.empty())
         {
-            lane.sendingProxy = &lane.sendRequesters.front();
-            lane.sendingProxySize = lane.sendingProxy->CurrentRequestedSize() + 2 * infra::MaxVarIntSize(std::numeric_limits<uint64_t>::max());
+            channelState.sendingProxy = &channelState.sendRequesters.front();
+            channelState.sendingProxySize = channelState.sendingProxy->CurrentRequestedSize() + 2 * infra::MaxVarIntSize(std::numeric_limits<uint64_t>::max());
 
-            lane.sendRequesters.pop_front();
-            RequestSendStream(lane.sendingProxySize, lane.channel);
+            channelState.sendRequesters.pop_front();
+            RequestSendStream(channelState.sendingProxySize, channelState.channel);
         }
     }
 
-    void EchoOnStreams::DataReceivedInReader(Lane& lane)
+    void EchoOnStreams::DataReceivedInReader(ChannelState& channelState)
     {
-        if (lane.limitedReader != std::nullopt && lane.readerPtr != nullptr)
-            ContinueReceiveMessage(lane);
+        if (channelState.limitedReader != std::nullopt && channelState.readerPtr != nullptr)
+            ContinueReceiveMessage(channelState);
 
-        while (lane.readerPtr != nullptr && lane.methodDeserializer == nullptr && !lane.limitedReaderAccess.Referenced())
+        while (channelState.readerPtr != nullptr && channelState.methodDeserializer == nullptr && !channelState.limitedReaderAccess.Referenced())
         {
-            if (lane.limitedReader == std::nullopt)
-                StartReceiveMessage(lane);
+            if (channelState.limitedReader == std::nullopt)
+                StartReceiveMessage(channelState);
 
-            if (lane.limitedReader != std::nullopt && lane.readerPtr != nullptr)
-                ContinueReceiveMessage(lane);
+            if (channelState.limitedReader != std::nullopt && channelState.readerPtr != nullptr)
+                ContinueReceiveMessage(channelState);
         }
 
-        if (lane.readerPtr != nullptr && lane.readerPtr->Empty() && !lane.limitedReaderAccess.Referenced())
+        if (channelState.readerPtr != nullptr && channelState.readerPtr->Empty() && !channelState.limitedReaderAccess.Referenced())
         {
-            lane.bufferedReader.reset();
-            lane.readerPtr = nullptr;
+            channelState.bufferedReader.reset();
+            channelState.readerPtr = nullptr;
         }
     }
 
-    void EchoOnStreams::StartReceiveMessage(Lane& lane)
+    void EchoOnStreams::StartReceiveMessage(ChannelState& channelState)
     {
-        auto start = lane.bufferedReader->ConstructSaveMarker();
-        infra::DataInputStream::WithErrorPolicy stream(*lane.bufferedReader, infra::softFail);
+        auto start = channelState.bufferedReader->ConstructSaveMarker();
+        infra::DataInputStream::WithErrorPolicy stream(*channelState.bufferedReader, infra::softFail);
         infra::StreamErrorPolicy formatErrorPolicy(infra::softFail);
         infra::ProtoParser parser(stream, formatErrorPolicy);
         auto serviceId = static_cast<uint32_t>(parser.GetVarInt());
@@ -307,88 +307,88 @@ namespace services
 
         if (stream.Failed())
         {
-            lane.bufferedReader->Rewind(start);
-            lane.bufferedReader.reset();
-            lane.readerPtr = nullptr;
+            channelState.bufferedReader->Rewind(start);
+            channelState.bufferedReader.reset();
+            channelState.readerPtr = nullptr;
         }
         else if (formatErrorPolicy.Failed() || !std::holds_alternative<infra::PartialProtoLengthDelimited>(contents))
             errorPolicy.MessageFormatError("Format failed or contents not PartialProtoLengthDelimited");
         else
         {
-            lane.limitedReader.emplace(*lane.bufferedReader, std::get<infra::PartialProtoLengthDelimited>(contents).length);
-            StartMethod(lane, serviceId, methodId, std::get<infra::PartialProtoLengthDelimited>(contents).length);
+            channelState.limitedReader.emplace(*channelState.bufferedReader, std::get<infra::PartialProtoLengthDelimited>(contents).length);
+            StartMethod(channelState, serviceId, methodId, std::get<infra::PartialProtoLengthDelimited>(contents).length);
 
             if (formatErrorPolicy.Failed())
                 errorPolicy.MessageFormatError("Format failed");
         }
     }
 
-    void EchoOnStreams::ContinueReceiveMessage(Lane& lane)
+    void EchoOnStreams::ContinueReceiveMessage(ChannelState& channelState)
     {
-        lane.limitedReader->SwitchInput(*lane.bufferedReader);
-        lane.limitedReaderAccess.SetAction(infra::emptyFunction);
-        MethodContents(lane.channel, lane.limitedReaderAccess.MakeShared(*lane.limitedReader));
+        channelState.limitedReader->SwitchInput(*channelState.bufferedReader);
+        channelState.limitedReaderAccess.SetAction(infra::emptyFunction);
+        MethodContents(channelState.channel, channelState.limitedReaderAccess.MakeShared(*channelState.limitedReader));
 
-        if (lane.limitedReaderAccess.Referenced())
+        if (channelState.limitedReaderAccess.Referenced())
         {
-            auto* lanePtr = &lane;
-            lane.limitedReaderAccess.SetAction([this, lanePtr]()
+            auto* channelStatePtr = &channelState;
+            channelState.limitedReaderAccess.SetAction([this, channelStatePtr]()
                 {
                     auto* owner = this;
-                    auto* currentLane = lanePtr;
-                    owner->LimitedReaderDone(*currentLane);
-                    owner->DataReceivedInReader(*currentLane);
+                    auto* currentChannelState = channelStatePtr;
+                    owner->LimitedReaderDone(*currentChannelState);
+                    owner->DataReceivedInReader(*currentChannelState);
                 });
         }
         else
-            LimitedReaderDone(lane);
+            LimitedReaderDone(channelState);
     }
 
-    void EchoOnStreams::StartMethod(Lane& lane, uint32_t serviceId, uint32_t methodId, uint32_t size)
+    void EchoOnStreams::StartMethod(ChannelState& channelState, uint32_t serviceId, uint32_t methodId, uint32_t size)
     {
         bool configuredOnOtherChannel = false;
-        if (!NotifyObservers([this, &lane, serviceId, methodId, size, &configuredOnOtherChannel](auto& service)
+        if (!NotifyObservers([this, &channelState, serviceId, methodId, size, &configuredOnOtherChannel](auto& service)
                 {
                     if (!service.AcceptsService(serviceId))
                         return false;
 
-                    if (independentChannels && service.Channel() != lane.channel)
+                    if (independentChannels && service.Channel() != channelState.channel)
                         configuredOnOtherChannel = true;
                     else
-                        lane.methodDeserializer = StartingMethod(lane.channel, serviceId, methodId, service.StartMethod(serviceId, methodId, size, errorPolicy));
+                        channelState.methodDeserializer = StartingMethod(channelState.channel, serviceId, methodId, service.StartMethod(serviceId, methodId, size, errorPolicy));
                     return true;
                 }))
         {
             errorPolicy.ServiceNotFound(serviceId);
-            lane.methodDeserializer = StartingMethod(lane.channel, serviceId, methodId, SerializerFactory(lane.channel).MakeDummyDeserializer(*this, lane.channel));
+            channelState.methodDeserializer = StartingMethod(channelState.channel, serviceId, methodId, SerializerFactory(channelState.channel).MakeDummyDeserializer(*this, channelState.channel));
         }
         else if (configuredOnOtherChannel)
-            lane.methodDeserializer = StartingMethod(lane.channel, serviceId, methodId, SerializerFactory(lane.channel).MakeDummyDeserializer(*this, lane.channel));
+            channelState.methodDeserializer = StartingMethod(channelState.channel, serviceId, methodId, SerializerFactory(channelState.channel).MakeDummyDeserializer(*this, channelState.channel));
     }
 
-    void EchoOnStreams::LimitedReaderDone(Lane& lane)
+    void EchoOnStreams::LimitedReaderDone(ChannelState& channelState)
     {
-        lane.delayDataReceived = true;
-        if (lane.bufferedReader->Empty())
-            ReleaseReader(lane);
+        channelState.delayDataReceived = true;
+        if (channelState.bufferedReader->Empty())
+            ReleaseReader(channelState);
 
-        if (lane.limitedReader->LimitReached())
+        if (channelState.limitedReader->LimitReached())
         {
-            lane.limitedReader.reset();
-            if (lane.methodDeserializer->Failed())
+            channelState.limitedReader.reset();
+            if (channelState.methodDeserializer->Failed())
             {
                 errorPolicy.MessageFormatError("Deserializer failed");
-                ReleaseDeserializer(lane.channel);
+                ReleaseDeserializer(channelState.channel);
             }
             else
-                lane.methodDeserializer->ExecuteMethod();
+                channelState.methodDeserializer->ExecuteMethod();
         }
 
-        lane.delayDataReceived = false;
-        if (lane.delayedDataReceived)
+        channelState.delayDataReceived = false;
+        if (channelState.delayedDataReceived)
         {
-            lane.delayedDataReceived = false;
-            DataReceivedInReader(lane);
+            channelState.delayedDataReceived = false;
+            DataReceivedInReader(channelState);
         }
     }
 }
