@@ -242,7 +242,6 @@ TEST_F(MessageCommunicationWindowedTest, message_received_before_init_request_is
     ReceivedMessage(infra::ConstructBin().Value<uint8_t>(4)("ab").Vector());
     ReceivedMessage(infra::ConstructBin().Value<uint8_t>(4)("cd").Vector());
 
-    ExpectReceivedMessage(infra::ConstructBin()("ab").Vector());
     ExpectSendInitResponse(16);
     SendInitRequest(4);
     OnSentInitResponse(16);
@@ -331,6 +330,32 @@ TEST_F(MessageCommunicationWindowedTest, message_received_after_init_request_is_
 
     ExpectSendInitResponse(16);
     OnSentData(infra::ConstructBin().Value<uint8_t>(1).Value<infra::LittleEndian<uint16_t>>(16).Vector());
+    OnSentInitResponse(16);
+}
+
+TEST_F(MessageCommunicationWindowedTest, message_received_after_second_init_request_is_received_once_after_both_are_initialized)
+{
+    FinishInitialization(12);
+
+    infra::SharedPtr<infra::StreamReaderWithRewinding> heldMessage;
+    EXPECT_CALL(observer, ReceivedMessage(testing::_)).WillOnce(testing::Invoke([&heldMessage](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+        {
+            heldMessage = std::move(reader);
+        }));
+    ReceivedMessage(infra::ConstructBin().Value<uint8_t>(4)("ab").Vector());
+    ExecuteAllActions();
+
+    ReceivedMessage(infra::ConstructBin().Value<uint8_t>(4)("cd").Vector());
+    ReceivedMessage(infra::ConstructBin().Value<uint8_t>(1).Value<infra::LittleEndian<uint16_t>>(4).Vector());
+    heldMessage = nullptr;
+    ReceivedMessage(infra::ConstructBin().Value<uint8_t>(1).Value<infra::LittleEndian<uint16_t>>(4).Vector());
+    ReceivedMessage(infra::ConstructBin().Value<uint8_t>(4)("ef").Vector());
+
+    testing::InSequence sequence;
+    EXPECT_CALL(observer, Initialized()).Times(2);
+    ExpectReceivedMessage(infra::ConstructBin()("ef").Vector());
+    ExpectSendInitResponse(16);
+    ExecuteAllActions();
     OnSentInitResponse(16);
 }
 
