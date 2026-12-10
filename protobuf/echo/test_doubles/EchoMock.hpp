@@ -11,10 +11,15 @@ namespace services
     {
     public:
         MOCK_METHOD(void, RequestSend, (ServiceProxy & serviceProxy), (override));
-        MOCK_METHOD(void, ServiceDone, (), (override));
+        MOCK_METHOD(void, ServiceDone, (EchoChannel channel), (override));
         MOCK_METHOD(void, CancelRequestSend, (ServiceProxy & serviceProxy), (override));
-        MOCK_METHOD(services::MethodSerializerFactory&, SerializerFactory, (), (override));
+        MOCK_METHOD(services::MethodSerializerFactory&, SerializerFactory, (EchoChannel channel), (override));
         MOCK_METHOD(void, SetPolicy, (EchoPolicy & policy), (override));
+
+        EchoChannel ChannelForService([[maybe_unused]] uint32_t serviceId) const override
+        {
+            return EchoChannel::red;
+        }
     };
 
     class EchoErrorPolicyMock

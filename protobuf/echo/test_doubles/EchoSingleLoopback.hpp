@@ -18,7 +18,7 @@ namespace application
 
     protected:
         // Implementation of services::EchoOnStreams
-        void RequestSendStream(std::size_t size) override;
+        void RequestSendStream(std::size_t size, services::EchoChannel channel) override;
 
     private:
         void SendStreamFilled();

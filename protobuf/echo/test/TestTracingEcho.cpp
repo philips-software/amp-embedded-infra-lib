@@ -18,7 +18,7 @@ namespace
     public:
         using services::EchoOnStreams::EchoOnStreams;
 
-        MOCK_METHOD(void, RequestSendStream, (std::size_t size), (override));
+        MOCK_METHOD(void, RequestSendStream, (std::size_t size, services::EchoChannel channel), (override));
 
         using services::EchoOnStreams::DataReceived;
         using services::EchoOnStreams::Reset;
@@ -106,7 +106,7 @@ TEST_F(TracingEchoTest, reset_discards_partially_sent_trace_before_next_message)
     std::array<uint8_t, 4> data{};
     infra::SharedOptional<infra::ByteOutputStreamWriter> writer;
 
-    EXPECT_CALL(*echo, RequestSendStream(testing::_)).Times(2);
+    EXPECT_CALL(*echo, RequestSendStream(testing::_, services::EchoChannel::red)).Times(2);
     proxy.RequestSend([&proxy]()
         {
             proxy.Method(42);
@@ -115,7 +115,7 @@ TEST_F(TracingEchoTest, reset_discards_partially_sent_trace_before_next_message)
 
     echo->ResetFromTransport();
 
-    EXPECT_CALL(*echo, RequestSendStream(testing::_));
+    EXPECT_CALL(*echo, RequestSendStream(testing::_, services::EchoChannel::red));
     proxy.RequestSend([&proxy]()
         {
             proxy.MethodNoParameter();

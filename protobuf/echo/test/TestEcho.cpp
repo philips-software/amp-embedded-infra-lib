@@ -1,7 +1,10 @@
+#include "protobuf/echo/Echo.hpp"
 #include "protobuf/echo/test_doubles/EchoMock.hpp"
 #include "protobuf/echo/test_doubles/ServiceStub.hpp"
 #include "gmock/gmock.h"
+#include <array>
 #include <gtest/gtest.h>
+#include <type_traits>
 
 class EchoTest
     : public testing::Test
@@ -87,4 +90,65 @@ TEST_F(EchoTest, cancel_and_retry_request_send_succeeds)
     // Grant it to verify the new callback fires
     serviceProxy.GrantSend();
     EXPECT_TRUE(granted);
+}
+
+TEST(EchoChannelRoutingTest, all_red_routes_every_service_to_red)
+{
+    EXPECT_THAT(services::echoChannelRoutingAllRed.ChannelForService(7), testing::Eq(services::EchoChannel::red));
+}
+
+TEST(EchoChannelRoutingTest, table_routes_listed_service_to_its_channel)
+{
+    static constexpr std::array<services::EchoChannelRoute, 2> routes{ { { 3, services::EchoChannel::red }, { 7, services::EchoChannel::blue } } };
+    services::EchoChannelRoutingTable routing{ infra::MakeRange(routes) };
+
+    EXPECT_THAT(routing.ChannelForService(3), testing::Eq(services::EchoChannel::red));
+    EXPECT_THAT(routing.ChannelForService(7), testing::Eq(services::EchoChannel::blue));
+}
+
+TEST(EchoChannelRoutingTest, table_routes_unlisted_service_to_red)
+{
+    static constexpr std::array<services::EchoChannelRoute, 1> routes{ { { 7, services::EchoChannel::blue } } };
+    services::EchoChannelRoutingTable routing{ infra::MakeRange(routes) };
+
+    EXPECT_THAT(routing.ChannelForService(8), testing::Eq(services::EchoChannel::red));
+}
+
+namespace
+{
+    struct OtherServiceStub
+    {
+        static constexpr uint32_t serviceId = 2;
+    };
+
+    using StubRoutes = services::EchoChannelRoutes<
+        services::EchoChannelServices<services::EchoChannel::red, OtherServiceStub>,
+        services::EchoChannelServices<services::EchoChannel::blue, services::ServiceStub, services::ServiceStubProxy>>;
+
+    static_assert(std::is_same_v<StubRoutes::RedSerializerFactory, services::MethodSerializerFactory::ForServices<OtherServiceStub>::AndProxies<>>);
+    static_assert(std::is_same_v<StubRoutes::BlueSerializerFactory, services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy>>);
+
+    using ForwardingRoutes = services::EchoChannelRoutes<
+        services::EchoChannelServices<services::EchoChannel::red, services::ServiceStub>,
+        services::EchoChannelForwardedServices<services::EchoChannel::blue, OtherServiceStub>>;
+
+    static_assert(std::is_same_v<ForwardingRoutes::RedSerializerFactory, services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<>>);
+    static_assert(std::is_same_v<ForwardingRoutes::BlueSerializerFactory, services::MethodSerializerFactory::ForServices<>::AndProxies<>>);
+}
+
+TEST(EchoChannelRoutesTest, routing_routes_each_listed_service_to_its_channel)
+{
+    StubRoutes::Routing routing;
+
+    EXPECT_THAT(routing.ChannelForService(OtherServiceStub::serviceId), testing::Eq(services::EchoChannel::red));
+    EXPECT_THAT(routing.ChannelForService(services::ServiceStub::serviceId), testing::Eq(services::EchoChannel::blue));
+    EXPECT_THAT(routing.ChannelForService(9), testing::Eq(services::EchoChannel::red));
+}
+
+TEST(EchoChannelRoutesTest, routing_routes_forwarded_service_to_its_channel)
+{
+    ForwardingRoutes::Routing routing;
+
+    EXPECT_THAT(routing.ChannelForService(OtherServiceStub::serviceId), testing::Eq(services::EchoChannel::blue));
+    EXPECT_THAT(routing.ChannelForService(services::ServiceStub::serviceId), testing::Eq(services::EchoChannel::red));
 }

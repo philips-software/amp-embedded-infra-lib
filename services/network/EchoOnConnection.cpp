@@ -20,7 +20,7 @@ namespace services
             delayReceived = true;
     }
 
-    void EchoOnConnection::RequestSendStream(std::size_t size)
+    void EchoOnConnection::RequestSendStream(std::size_t size, [[maybe_unused]] EchoChannel channel)
     {
         if (IsAttached())
             ConnectionObserver::Subject().RequestSendStream(std::min(size, ConnectionObserver::Subject().MaxSendStreamSize()));

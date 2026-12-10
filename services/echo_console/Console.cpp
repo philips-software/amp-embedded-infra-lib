@@ -486,7 +486,7 @@ namespace application
             });
     }
 
-    void Console::ServiceDone()
+    void Console::ServiceDone([[maybe_unused]] services::EchoChannel channel)
     {
         serviceBusy = false;
     }
@@ -496,9 +496,14 @@ namespace application
         LOG_AND_ABORT_NOT_IMPLEMENTED();
     }
 
-    services::MethodSerializerFactory& Console::SerializerFactory()
+    services::MethodSerializerFactory& Console::SerializerFactory([[maybe_unused]] services::EchoChannel channel)
     {
         return serializerFactory;
+    }
+
+    services::EchoChannel Console::ChannelForService([[maybe_unused]] uint32_t serviceId) const
+    {
+        return services::EchoChannel::red;
     }
 
     void Console::MethodReceived(const EchoService& service, const EchoMethod& method, infra::ProtoParser&& parser)

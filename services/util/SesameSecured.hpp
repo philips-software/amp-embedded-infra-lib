@@ -11,6 +11,7 @@
 #include "infra/util/WithStorage.hpp"
 #include "services/util/Sesame.hpp"
 #include "services/util/SesameCrypto.hpp"
+#include <array>
 
 namespace services
 {
@@ -38,6 +39,8 @@ namespace services
         , private SesameObserver
     {
     public:
+        using Sesame::RequestSendMessage;
+
         static constexpr std::size_t keySize = AesGcmEncryption::keySize;
         static constexpr std::size_t blockSize = AesGcmEncryption::blockSize;
         static constexpr std::size_t ivSize = AesGcmEncryption::ivSize;
@@ -50,7 +53,8 @@ namespace services
         struct StorageBase
         {
             infra::BoundedVector<uint8_t>& sendBuffer;
-            infra::BoundedVector<uint8_t>& receiveBuffer;
+            infra::BoundedVector<uint8_t>& redReceiveBuffer;
+            infra::BoundedVector<uint8_t>& blueReceiveBuffer;
         };
 
         template<std::size_t MessageSize>
@@ -60,7 +64,8 @@ namespace services
             Storage();
 
             infra::BoundedVector<uint8_t>::WithMaxSize<encodedMessageSize<MessageSize>> sendBufferStorage;
-            infra::BoundedVector<uint8_t>::WithMaxSize<encodedMessageSize<MessageSize>> receiveBufferStorage;
+            infra::BoundedVector<uint8_t>::WithMaxSize<encodedMessageSize<MessageSize>> redReceiveBufferStorage;
+            infra::BoundedVector<uint8_t>::WithMaxSize<encodedMessageSize<MessageSize>> blueReceiveBufferStorage;
         };
 
         struct KeyMaterial
@@ -82,19 +87,42 @@ namespace services
 
         // Implementation of Sesame
         void Initialized() override;
-        void RequestSendMessage(std::size_t size) override;
+        void RequestSendMessage(std::size_t size, SesameChannel channel) override;
         std::size_t MaxSendMessageSize() const override;
         void Reset() override;
         void ResetReading() override;
 
     private:
         // Implementation of SesameObserver
-        void SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer) override;
-        void ReceivedMessage(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader) override;
+        void SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer, SesameChannel channel) override;
+        void ReceivedMessage(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader, SesameChannel channel) override;
 
-        void ActivateSendKey();
+        // Both channels share a key, so each channel uses its own IV sequence to keep the order of
+        // decryption independent between channels without ever reusing an IV
+        struct ChannelIvs
+        {
+            void Set(const IvType& redIv);
+            IvType& For(SesameChannel channel);
+
+            IvType red;
+            IvType blue;
+        };
+
+        class ReceiveChannel
+        {
+        public:
+            explicit ReceiveChannel(infra::BoundedVector<uint8_t>& buffer);
+
+            infra::BoundedVector<uint8_t>& buffer;
+            infra::SharedPtr<infra::StreamReaderWithRewinding> receivedReader;
+            infra::NotifyingSharedOptional<infra::BoundedVectorInputStreamReader> bufferReader;
+
+        private:
+            void ReleaseReceivedReader();
+        };
+
         void SendMessageStreamReleased();
-        void ReleaseReceivedReader();
+        ReceiveChannel& ReceiveChannelFor(SesameChannel channel);
         void IncreaseIv(infra::ByteRange iv) const;
         void ReportIntegrityCheckFailed();
 
@@ -104,23 +132,20 @@ namespace services
         infra::BoundedVector<uint8_t>& sendBuffer;
         std::array<uint8_t, keySize> initialSendKey;
         std::array<uint8_t, ivSize> initialSendIv;
-        std::array<uint8_t, ivSize> sendIv;
+        ChannelIvs sendIvs;
+        SesameChannel sendChannel = SesameChannel::red;
         infra::SharedPtr<infra::StreamWriter> sendWriter;
         infra::NotifyingSharedOptional<infra::LimitedStreamWriter::WithOutput<infra::BoundedVectorStreamWriter>> sendBufferWriter{ [this]
             {
                 SendMessageStreamReleased();
             } };
-        std::size_t requestedSendSize = 0;
+        std::array<std::size_t, 2> requestedSendSizes{};
 
-        infra::BoundedVector<uint8_t>& receiveBuffer;
         std::array<uint8_t, keySize> initialReceiveKey;
         std::array<uint8_t, ivSize> initialReceiveIv;
-        std::array<uint8_t, ivSize> receiveIv;
-        infra::SharedPtr<infra::StreamReaderWithRewinding> receivedReader;
-        infra::NotifyingSharedOptional<infra::BoundedVectorInputStreamReader> receiveBufferReader{ [this]
-            {
-                ReleaseReceivedReader();
-            } };
+        ChannelIvs receiveIvs;
+        ReceiveChannel redReceive;
+        ReceiveChannel blueReceive;
         bool integrityCheckFailed = false;
         infra::TimerSingleShot integrityCheckFailedTimer;
     };
@@ -131,7 +156,7 @@ namespace services
 
     template<std::size_t MessageSize>
     SesameSecured::Storage<MessageSize>::Storage()
-        : StorageBase{ sendBufferStorage, receiveBufferStorage }
+        : StorageBase{ sendBufferStorage, redReceiveBufferStorage, blueReceiveBufferStorage }
     {}
 }
 

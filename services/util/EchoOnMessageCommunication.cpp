@@ -20,7 +20,7 @@ namespace services
         DataReceived(std::move(reader));
     }
 
-    void EchoOnMessageCommunication::RequestSendStream(std::size_t size)
+    void EchoOnMessageCommunication::RequestSendStream(std::size_t size, [[maybe_unused]] EchoChannel channel)
     {
         MessageCommunicationObserver::Subject().RequestSendMessage(static_cast<uint16_t>(std::min(size, MessageCommunicationObserver::Subject().MaxSendMessageSize())));
     }

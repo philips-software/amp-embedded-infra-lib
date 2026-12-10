@@ -2,17 +2,17 @@
 
 namespace application
 {
-    void EchoSingleLoopback::RequestSendStream(std::size_t size)
+    void EchoSingleLoopback::RequestSendStream(std::size_t size, services::EchoChannel channel)
     {
         storage.clear();
         storage.resize(size);
         infra::ReConstruct(sendStream, infra::MakeRange(storage));
-        SendStreamAvailable(sendStreamAccess.MakeShared(sendStream));
+        SendStreamAvailable(sendStreamAccess.MakeShared(sendStream), channel);
     }
 
     EchoSingleLoopback::~EchoSingleLoopback()
     {
-        ReleaseReader();
+        Reset();
     }
 
     void EchoSingleLoopback::SendStreamFilled()

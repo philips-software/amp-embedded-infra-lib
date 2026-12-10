@@ -12,7 +12,7 @@ namespace services
         , private MethodSerializer
     {
     public:
-        ServiceForwarderBase(Echo& echo, Echo& forwardTo);
+        ServiceForwarderBase(Echo& echo, EchoChannel serviceChannel, Echo& forwardTo, EchoChannel proxyChannel);
 
         // Implementation of Service
         infra::SharedPtr<MethodDeserializer> StartMethod(uint32_t serviceId, uint32_t methodId, uint32_t size, const EchoErrorPolicy& errorPolicy) override;
@@ -45,7 +45,7 @@ namespace services
         : public ServiceForwarderBase
     {
     public:
-        using ServiceForwarderBase::ServiceForwarderBase;
+        ServiceForwarderAll(Echo& echo, Echo& forwardTo);
 
         bool AcceptsService(uint32_t id) const override;
     };

@@ -19,9 +19,9 @@ namespace main_
     struct TracingEchoOnSesameSecured
     {
         template<class... Args>
-        TracingEchoOnSesameSecured(services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, Args&&... sesameSecuredArgs)
+        TracingEchoOnSesameSecured(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, Args&&... sesameSecuredArgs)
             : sesameSecured(std::forward<Args>(sesameSecuredArgs)...)
-            , echo(serializerFactory, echoErrorPolicy, tracer, sesameSecured.secured)
+            , echo(redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, tracer, sesameSecured.secured)
         {
         }
 
@@ -41,8 +41,8 @@ namespace main_
         : TracingEchoOnSesameSecured
     {
         template<class... Args>
-        TracingEchoOnSesameSecuredSymmetricKey(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, Args&&... sesameSecuredArgs)
-            : TracingEchoOnSesameSecured(serializerFactory, echoErrorPolicy, tracer, std::forward<Args>(sesameSecuredArgs)...)
+        TracingEchoOnSesameSecuredSymmetricKey(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, Args&&... sesameSecuredArgs)
+            : TracingEchoOnSesameSecured(redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, tracer, std::forward<Args>(sesameSecuredArgs)...)
             , policy(echo, echo, sesameSecured.secured, randomDataGenerator)
         {
         }
@@ -59,8 +59,8 @@ namespace main_
         , private services::SesameSecured::Storage<MessageSize>
         , public TracingEchoOnSesameSecuredSymmetricKey
     {
-        WithMessageSize(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, services::AesGcmEncryptors& encryptors, hal::BufferedSerialCommunication& serialCommunication, const services::SesameSecured::KeyMaterial& keyMaterial = {}, services::SesameInitializer& initializer = services::immediatelyGranted)
-            : TracingEchoOnSesameSecuredSymmetricKey(randomDataGenerator, serializerFactory, echoErrorPolicy, tracer, static_cast<Sesame::StorageBase&>(*this), static_cast<services::SesameSecured::StorageBase&>(*this), encryptors, serialCommunication, keyMaterial, initializer)
+        WithMessageSize(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, services::AesGcmEncryptors& encryptors, hal::BufferedSerialCommunication& serialCommunication, const services::SesameSecured::KeyMaterial& keyMaterial = {}, services::SesameInitializer& initializer = services::immediatelyGranted)
+            : TracingEchoOnSesameSecuredSymmetricKey(randomDataGenerator, redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, tracer, static_cast<Sesame::StorageBase&>(*this), static_cast<services::SesameSecured::StorageBase&>(*this), encryptors, serialCommunication, keyMaterial, initializer)
         {
         }
 
@@ -75,9 +75,9 @@ namespace main_
         : private services::SesameSecuredMbedTlsEncryptors
         , public TracingEchoOnSesameSecuredSymmetricKey::WithMessageSize<MessageSize, SplitBuffers>
     {
-        WithCryptoMbedTls(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& serializerFactory, const services::SesameSecured::KeyMaterial& keyMaterial,
+        WithCryptoMbedTls(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::SesameSecured::KeyMaterial& keyMaterial,
             hal::SynchronousRandomDataGenerator& randomDataGenerator, services::Tracer& tracer, const services::EchoErrorPolicy& echoErrorPolicy = services::echoErrorPolicyAbortOnMessageFormatError, services::SesameInitializer& initializer = services::immediatelyGranted)
-            : TracingEchoOnSesameSecuredSymmetricKey::WithMessageSize<MessageSize, SplitBuffers>(randomDataGenerator, serializerFactory, echoErrorPolicy, tracer, static_cast<services::AesGcmEncryptors&>(*this), serialCommunication, keyMaterial, initializer)
+            : TracingEchoOnSesameSecuredSymmetricKey::WithMessageSize<MessageSize, SplitBuffers>(randomDataGenerator, redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, tracer, static_cast<services::AesGcmEncryptors&>(*this), serialCommunication, keyMaterial, initializer)
         {}
     };
 #endif
@@ -86,8 +86,8 @@ namespace main_
         : TracingEchoOnSesameSecured
     {
         template<class... Args>
-        TracingEchoOnSesameSecuredDiffieHellman(const services::EchoPolicyDiffieHellman::Crypto& crypto, services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, Args&&... sesameSecuredArgs)
-            : TracingEchoOnSesameSecured(serializerFactory, echoErrorPolicy, tracer, std::forward<Args>(sesameSecuredArgs)...)
+        TracingEchoOnSesameSecuredDiffieHellman(const services::EchoPolicyDiffieHellman::Crypto& crypto, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, services::Tracer& tracer, Args&&... sesameSecuredArgs)
+            : TracingEchoOnSesameSecured(redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, tracer, std::forward<Args>(sesameSecuredArgs)...)
             , policy(crypto, echo, echo, sesameSecured.secured)
         {
         }
@@ -106,9 +106,9 @@ namespace main_
         , public TracingEchoOnSesameSecuredDiffieHellman
     {
         template<class... CryptoArgs>
-        WithCryptoAndMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& serializerFactory, services::Tracer& tracer, const services::EchoErrorPolicy& echoErrorPolicy, services::SesameInitializer& initializer, CryptoArgs&&... cryptoArgs)
+        WithCryptoAndMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, services::Tracer& tracer, const services::EchoErrorPolicy& echoErrorPolicy, services::SesameInitializer& initializer, CryptoArgs&&... cryptoArgs)
             : CryptoType(std::forward<CryptoArgs>(cryptoArgs)...)
-            , TracingEchoOnSesameSecuredDiffieHellman(static_cast<const services::EchoPolicyDiffieHellman::Crypto&>(*this), serializerFactory, echoErrorPolicy, tracer,
+            , TracingEchoOnSesameSecuredDiffieHellman(static_cast<const services::EchoPolicyDiffieHellman::Crypto&>(*this), redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, tracer,
                   static_cast<Sesame::StorageBase&>(*this), static_cast<services::SesameSecured::StorageBase&>(*this), static_cast<const services::EchoPolicyDiffieHellman::Crypto&>(*this).encryptors, serialCommunication, services::SesameSecured::KeyMaterial{}, initializer)
         {
         }

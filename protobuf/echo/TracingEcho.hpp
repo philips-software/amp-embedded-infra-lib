@@ -83,11 +83,9 @@ namespace services
             , private MethodDeserializer
         {
         public:
-            explicit TracingEchoOnStreamsDescendantHelper(services::Tracer& tracer);
+            TracingEchoOnStreamsDescendantHelper(services::Tracer& tracer, infra::IntrusiveForwardList<ServiceTracer>& services);
 
             void Reset();
-            void AddServiceTracer(ServiceTracer& service);
-            void RemoveServiceTracer(const ServiceTracer& service);
 
             infra::SharedPtr<MethodSerializer> GrantSend(const infra::SharedPtr<MethodSerializer>& serializer);
             infra::SharedPtr<MethodDeserializer> StartingMethod(uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer);
@@ -134,7 +132,7 @@ namespace services
 
         private:
             services::Tracer& tracer;
-            infra::IntrusiveForwardList<ServiceTracer> services;
+            infra::IntrusiveForwardList<ServiceTracer>& services;
 
             infra::NotifyingSharedOptional<TracingWriter> tracingWriter{ [this]()
                 {
@@ -162,14 +160,40 @@ namespace services
         struct TracingEchoOnStreamsDescendantHelperHolder
         {
             explicit TracingEchoOnStreamsDescendantHelperHolder(services::Tracer& tracer)
-                : helper(tracer)
+                : redHelper(tracer, services)
+                , blueHelper(tracer, services)
             {}
+
+            void Reset()
+            {
+                redHelper.Reset();
+                blueHelper.Reset();
+            }
+
+            void AddServiceTracer(ServiceTracer& service)
+            {
+                services.push_front(service);
+            }
+
+            void RemoveServiceTracer(const ServiceTracer& service)
+            {
+                services.erase_slow(service);
+            }
+
+            TracingEchoOnStreamsDescendantHelper& For(EchoChannel channel)
+            {
+                return channel == EchoChannel::blue ? blueHelper : redHelper;
+            }
 
         protected:
             ~TracingEchoOnStreamsDescendantHelperHolder() = default;
 
+        private:
+            infra::IntrusiveForwardList<ServiceTracer> services;
+
         public:
-            TracingEchoOnStreamsDescendantHelper helper;
+            TracingEchoOnStreamsDescendantHelper redHelper;
+            TracingEchoOnStreamsDescendantHelper blueHelper;
         };
     }
 
@@ -194,6 +218,8 @@ namespace services
     public:
         template<class... Args>
         TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& serializerFactory, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args);
+        template<class... Args>
+        TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args);
 
         void Reset() override;
 
@@ -204,8 +230,8 @@ namespace services
     protected:
         // Implementation of EchoOnStreams
         infra::SharedPtr<MethodSerializer> GrantSend(services::ServiceProxy& proxy) override;
-        infra::SharedPtr<MethodDeserializer> StartingMethod(uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer) override;
-        void ReleaseDeserializer() override;
+        infra::SharedPtr<MethodDeserializer> StartingMethod(EchoChannel channel, uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer) override;
+        void ReleaseDeserializer(EchoChannel channel) override;
     };
 
     //// Implementation
@@ -218,41 +244,48 @@ namespace services
     {}
 
     template<class Descendant>
+    template<class... Args>
+    TracingEchoOnStreamsDescendant<Descendant>::TracingEchoOnStreamsDescendant(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const EchoErrorPolicy& errorPolicy, services::Tracer& tracer, Args&&... args)
+        : detail::TracingEchoOnStreamsDescendantHelperHolder(tracer)
+        , Descendant(std::forward<Args>(args)..., redSerializerFactory, blueSerializerFactory, routing, errorPolicy)
+    {}
+
+    template<class Descendant>
     void TracingEchoOnStreamsDescendant<Descendant>::Reset()
     {
         Descendant::Reset();
-        helper.Reset();
+        detail::TracingEchoOnStreamsDescendantHelperHolder::Reset();
     }
 
     template<class Descendant>
     void TracingEchoOnStreamsDescendant<Descendant>::AddServiceTracer(ServiceTracer& service)
     {
-        helper.AddServiceTracer(service);
+        detail::TracingEchoOnStreamsDescendantHelperHolder::AddServiceTracer(service);
     }
 
     template<class Descendant>
     void TracingEchoOnStreamsDescendant<Descendant>::RemoveServiceTracer(const ServiceTracer& service)
     {
-        helper.RemoveServiceTracer(service);
+        detail::TracingEchoOnStreamsDescendantHelperHolder::RemoveServiceTracer(service);
     }
 
     template<class Descendant>
     infra::SharedPtr<MethodSerializer> TracingEchoOnStreamsDescendant<Descendant>::GrantSend(services::ServiceProxy& proxy)
     {
-        return helper.GrantSend(Descendant::EchoOnStreams::GrantSend(proxy));
+        return detail::TracingEchoOnStreamsDescendantHelperHolder::For(proxy.Channel()).GrantSend(Descendant::EchoOnStreams::GrantSend(proxy));
     }
 
     template<class Descendant>
-    infra::SharedPtr<MethodDeserializer> TracingEchoOnStreamsDescendant<Descendant>::StartingMethod(uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer)
+    infra::SharedPtr<MethodDeserializer> TracingEchoOnStreamsDescendant<Descendant>::StartingMethod(EchoChannel channel, uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer)
     {
-        return helper.StartingMethod(serviceId, methodId, std::move(deserializer));
+        return detail::TracingEchoOnStreamsDescendantHelperHolder::For(channel).StartingMethod(serviceId, methodId, std::move(deserializer));
     }
 
     template<class Descendant>
-    void TracingEchoOnStreamsDescendant<Descendant>::ReleaseDeserializer()
+    void TracingEchoOnStreamsDescendant<Descendant>::ReleaseDeserializer(EchoChannel channel)
     {
-        EchoOnStreams::ReleaseDeserializer();
-        helper.ReleaseDeserializer();
+        Descendant::EchoOnStreams::ReleaseDeserializer(channel);
+        detail::TracingEchoOnStreamsDescendantHelperHolder::For(channel).ReleaseDeserializer();
     }
 }
 
