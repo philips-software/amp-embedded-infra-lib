@@ -140,7 +140,6 @@ namespace hal
         : GpioPinOwner{ std::move(other) }
     {
         // we moved from a tri-state pin, no reconfiguration needed
-        SetAsInput();
     }
 
     TriStatePin::TriStatePin(GpioPinOwner&& pin, bool startState) noexcept(true)
