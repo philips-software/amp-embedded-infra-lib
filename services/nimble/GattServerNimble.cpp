@@ -340,7 +340,7 @@ namespace services
                     }
 
                     const auto& [characteristic, data] = *message;
-                    characteristic->NotifyObservers([&data](auto& observer)
+                    characteristic->NotifyObservers([&data = data](auto& observer)
                         {
                             observer.DataReceived(infra::MakeRange(data));
                         });
