@@ -9,6 +9,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 #include "services/nimble/GapNimbleUtilities.hpp"
 #include "services/nimble/LockGuard.hpp"
+#include <optional>
 
 namespace
 {
@@ -76,12 +77,10 @@ namespace services
         , uuidStorage{ uuidStorage }
         , gattDataQueue{ gattDataQueue }
         , gapPeripheral{ gapPeripheral }
-        , semaphore(xSemaphoreCreateMutexStatic(&semaphoreBuffers[0]))
-        , observerSemaphore(xSemaphoreCreateMutexStatic(&semaphoreBuffers[1]))
+        , gattDataQueueMutex(xSemaphoreCreateMutexStatic(&gattDataQueueMutexStorage))
     {
         really_assert(services::GapEventSink::Attached());
-        really_assert(semaphore);
-        really_assert(observerSemaphore);
+        really_assert(gattDataQueueMutex);
 
         ble_hs_cfg.gatts_register_cb = BleGattsRegisterCallback;
         ble_hs_cfg.gatts_register_arg = this;
@@ -94,8 +93,7 @@ namespace services
 
     GattServerNimble::~GattServerNimble()
     {
-        vSemaphoreDelete(semaphore);
-        vSemaphoreDelete(observerSemaphore);
+        vSemaphoreDelete(gattDataQueueMutex);
     }
 
     // Services may never be deconstructed!
@@ -232,8 +230,6 @@ namespace services
             {
                 if (ctxt->chr.chr_def->arg != nullptr) // If characteristic we care about
                 {
-                    LockGuard lock(instance->semaphore);
-
                     auto* characteristic = reinterpret_cast<services::GattServerCharacteristic*>(ctxt->chr.chr_def->arg);
                     assert(characteristic->ValueHandle() != 0);
                     assert(&characteristic->ValueHandle() == ctxt->chr.chr_def->val_handle); // Ensure memory isn't garbage.
@@ -270,7 +266,7 @@ namespace services
                 assert(arg == ctxt->chr->arg);
                 auto* characteristic = reinterpret_cast<services::GattServerCharacteristic*>(arg);
 
-                LockGuard lock(semaphore);
+                LockGuard lock(gattDataQueueMutex);
 
                 assert(&characteristic->ValueHandle() == ctxt->chr->val_handle); // Make sure pointer is correct
                 if (ctxt->chr->val_handle != &characteristic->ValueHandle())
@@ -296,8 +292,6 @@ namespace services
                 if (arg == nullptr)
                     break; // Not a characteristic we care about
                 assert(arg == ctxt->chr->arg);
-                LockGuard lock(semaphore);
-
                 auto* characteristic = reinterpret_cast<services::GattServerCharacteristic*>(arg);
                 assert(&characteristic->ValueHandle() == ctxt->chr->val_handle); // Make sure pointer is correct
                 if (ctxt->chr->val_handle != &characteristic->ValueHandle())
@@ -326,23 +320,30 @@ namespace services
 
     void GattServerNimble::NotifyCharacteristicObservers(services::GattServerCharacteristic& characteristic, infra::ConstByteRange data)
     {
-        // It's expected that this function is called inside a semaphore lock from the nimble-thread
+        // Called from the nimble-thread with gattDataQueueMutex held
 
         gattDataQueue.emplace_back(&characteristic, data);
 
         infra::EventDispatcher::Instance().Schedule([this]()
             {
-                LockGuard lock(observerSemaphore);
-                while (!gattDataQueue.empty())
+                while (true)
                 {
-                    const auto [characteristic, data] = gattDataQueue.front();
+                    std::optional<GattMessageWithCharacteristic> message;
 
-                    characteristic->NotifyObservers([data = data](auto& observer)
+                    {
+                        LockGuard lock(gattDataQueueMutex);
+                        if (gattDataQueue.empty())
+                            break;
+
+                        message.emplace(gattDataQueue.front());
+                        gattDataQueue.pop_front();
+                    }
+
+                    const auto& [characteristic, data] = *message;
+                    characteristic->NotifyObservers([&data = data](auto& observer)
                         {
                             observer.DataReceived(infra::MakeRange(data));
                         });
-
-                    gattDataQueue.pop_front();
                 }
             });
     }
