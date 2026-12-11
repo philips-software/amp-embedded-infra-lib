@@ -77,7 +77,7 @@ namespace services
         , uuidStorage{ uuidStorage }
         , gattDataQueue{ gattDataQueue }
         , gapPeripheral{ gapPeripheral }
-        , gattDataQueueMutex(xSemaphoreCreateMutexStatic(&gattDataQueueMutexBuffer))
+        , gattDataQueueMutex(xSemaphoreCreateMutexStatic(&gattDataQueueMutexStorage))
     {
         really_assert(services::GapEventSink::Attached());
         really_assert(gattDataQueueMutex);

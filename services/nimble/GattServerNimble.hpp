@@ -83,7 +83,7 @@ namespace services
 
         services::GapPeripheralNimble& gapPeripheral;
 
-        StaticSemaphore_t gattDataQueueMutexBuffer{};
+        StaticSemaphore_t gattDataQueueMutexStorage{};
         SemaphoreHandle_t gattDataQueueMutex;
     };
 }
