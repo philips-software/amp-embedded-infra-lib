@@ -85,6 +85,8 @@ namespace services
 
         StaticSemaphore_t gattDataQueueMutexStorage{};
         SemaphoreHandle_t gattDataQueueMutex;
+        StaticSemaphore_t attributeStorageMutexStorage{};
+        SemaphoreHandle_t attributeStorageMutex;
     };
 }
 

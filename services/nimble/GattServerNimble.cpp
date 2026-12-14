@@ -78,9 +78,11 @@ namespace services
         , gattDataQueue{ gattDataQueue }
         , gapPeripheral{ gapPeripheral }
         , gattDataQueueMutex(xSemaphoreCreateMutexStatic(&gattDataQueueMutexStorage))
+        , attributeStorageMutex(xSemaphoreCreateMutexStatic(&attributeStorageMutexStorage))
     {
         really_assert(services::GapEventSink::Attached());
-        really_assert(gattDataQueueMutex);
+        really_assert(gattDataQueueMutex != NULL);
+        really_assert(attributeStorageMutex != NULL);
 
         ble_hs_cfg.gatts_register_cb = BleGattsRegisterCallback;
         ble_hs_cfg.gatts_register_arg = this;
@@ -94,6 +96,7 @@ namespace services
     GattServerNimble::~GattServerNimble()
     {
         vSemaphoreDelete(gattDataQueueMutex);
+        vSemaphoreDelete(attributeStorageMutex);
     }
 
     // Services may never be deconstructed!
@@ -236,7 +239,11 @@ namespace services
                     if (characteristic->ValueHandle() == 0 || &characteristic->ValueHandle() != ctxt->chr.chr_def->val_handle)
                         return;
 
-                    instance->attributeStorage.Create(characteristic->ValueHandle(), characteristic->ValueLength());
+                    {
+                        LockGuard lock(instance->attributeStorageMutex);
+                        instance->attributeStorage.Create(characteristic->ValueHandle(), characteristic->ValueLength());
+                    }
+
                     characteristic->Handle() = characteristic->ValueHandle(); // Used for updates
 
                     instance->OnCharacteristicRegistered(*characteristic);
@@ -278,8 +285,11 @@ namespace services
                 if (gattDataQueue.full())
                     return BLE_ATT_ERR_INSUFFICIENT_RES;
 
-                if (!attributeStorage.Write(characteristic->ValueHandle(), data))
-                    return BLE_ATT_ERR_UNLIKELY;
+                {
+                    LockGuard storageLock(attributeStorageMutex);
+                    if (!attributeStorage.Write(characteristic->ValueHandle(), data))
+                        return BLE_ATT_ERR_UNLIKELY;
+                }
 
                 OnAttributeModified(characteristic->ValueHandle(), data);
                 NotifyCharacteristicObservers(*characteristic, data);
@@ -296,6 +306,8 @@ namespace services
                 assert(&characteristic->ValueHandle() == ctxt->chr->val_handle); // Make sure pointer is correct
                 if (ctxt->chr->val_handle != &characteristic->ValueHandle())
                     return BLE_ATT_ERR_UNLIKELY;
+
+                LockGuard lock(attributeStorageMutex);
 
                 auto data = attributeStorage.Read(characteristic->ValueHandle());
                 if (!data.has_value())
