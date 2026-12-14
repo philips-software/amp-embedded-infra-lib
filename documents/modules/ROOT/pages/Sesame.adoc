@@ -269,8 +269,9 @@ protocol:
 * `EcSecP256r1DsaVerifier`: verifies `r` and `s` over data. A new verifier is created for each certificate
   presented by the peer, from that certificate and the root CA certificate.
 * `HmacDrbgSha256`: expands the shared secret into key material.
-* `AesGcmEncryption`: `AES-128-GCM` with a 128-bit key and a 12-byte IV. `Encrypt` and `Decrypt` work in place;
-  the 16-byte tag is appended to the data. `Decrypt` returns `false` when authentication fails.
+ * `AesGcmEncryption`: `AES-128-GCM` with a 128-bit key and a 12-byte IV. `Encrypt` and `Decrypt` work in place
+   on a range containing the payload followed by 16 bytes of tag space. `Encrypt` writes the tag into that space;
+   `Decrypt` authenticates the tag and fails when authentication does not succeed.
   `AesGcmEncryptors` groups the encryption objects for the send and the receive direction.
 
 == Appendix: Typical sequence
