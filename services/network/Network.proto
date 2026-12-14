@@ -64,5 +64,5 @@ message MbedTlsPersistedSession
 {
     bool clientSessionObtained = 1;                    // Whether a client TLS session was obtained and is stored in this message.
     bytes serializedSession = 2 [(bytes_size) = 512];  // The serialized TLS session data, at most 512 bytes.
-    bytes identifier = 3 [(bytes_size) = 32];          // SHA-256 hash of the server hostname the session belongs to.
+    bytes identifier = 3 [(bytes_size) = 32];          // SHA-256 hash of the server hostname or textual IP address the session belongs to.
 }
