@@ -19,12 +19,25 @@ namespace infra
             IncreaseWeakCount();
         }
 
+        bool SharedPtrControl::TryIncreaseSharedCount()
+        {
+            auto count = sharedPtrCount.load();
+
+            do
+            {
+                if (count == 0)
+                    return false;
+            } while (!sharedPtrCount.compare_exchange_weak(count, static_cast<uint16_t>(count + 1)));
+
+            IncreaseWeakCount();
+            return true;
+        }
+
         void SharedPtrControl::DecreaseSharedCount()
         {
             assert(sharedPtrCount != 0);
 
-            --sharedPtrCount;
-            if (sharedPtrCount == 0)
+            if (--sharedPtrCount == 0)
                 deleter->Destruct(object);
 
             DecreaseWeakCount();
@@ -39,8 +52,7 @@ namespace infra
         {
             assert(weakPtrCount != 0);
 
-            --weakPtrCount;
-            if (weakPtrCount == 0)
+            if (--weakPtrCount == 0)
                 deleter->Deallocate(this);
         }
 
