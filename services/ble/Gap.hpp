@@ -304,6 +304,8 @@ namespace services
         static constexpr uint8_t maxScanResponseDataSize = 31;
 
     public:
+        // Returns the identity address in standby or when privacy is disabled. With privacy enabled, returns the current
+        // resolvable private address while advertising, and the resolvable private address of the connection while connected.
         virtual GapAddress GetAddress() const = 0;
         virtual GapAddress GetIdentityAddress() const = 0;
         virtual void SetIdentityAddress(GapAddress address) = 0;

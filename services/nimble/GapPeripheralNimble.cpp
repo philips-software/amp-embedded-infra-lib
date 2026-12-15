@@ -25,6 +25,7 @@ namespace services
 
     services::GapAddress GapPeripheralNimble::GetAddress() const
     {
+        really_assert_with_msg(context.ownAddressType == BLE_OWN_ADDR_PUBLIC || context.ownAddressType == BLE_OWN_ADDR_RANDOM, "Advertising address with privacy is not supported");
         return RetrieveDeviceAddress();
     }
 
