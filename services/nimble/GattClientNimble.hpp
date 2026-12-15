@@ -98,10 +98,12 @@ namespace services
         std::atomic<uint16_t> connectionHandle{ BLE_HS_CONN_HANDLE_NONE };
 
         infra::BoundedDeque<DiscoveryEvent>::WithMaxSize<32> discoveryEvents;
+        bool discoveryEventDeliveryPending = false;
         StaticSemaphore_t discoveryEventsMutexStorage{};
         SemaphoreHandle_t discoveryEventsMutex;
 
         infra::BoundedDeque<ReceivedNotification>::WithMaxSize<16> receivedNotifications;
+        bool notificationDeliveryPending = false;
         StaticSemaphore_t receivedNotificationsMutexStorage{};
         SemaphoreHandle_t receivedNotificationsMutex;
 
