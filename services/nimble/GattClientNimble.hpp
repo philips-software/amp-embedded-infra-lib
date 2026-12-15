@@ -3,13 +3,18 @@
 
 #include "host/ble_gap.h"
 #include "host/ble_gatt.h"
-#include "infra/event/QueueForOneReaderOneIrqWriter.hpp"
+#include "infra/util/BoundedDeque.hpp"
 #include "infra/util/Function.hpp"
 #include "services/ble/Att.hpp"
 #include "services/ble/Gatt.hpp"
 #include "services/ble/GattClient.hpp"
 #include "services/nimble/GapEventObserver.hpp"
 #include <atomic>
+
+// clang-format off
+#include <FreeRTOS.h>
+#include "semphr.h"
+// clang-format on
 
 namespace services
 {
@@ -20,6 +25,7 @@ namespace services
     {
     public:
         explicit GattClientNimble(GapEventSource& gapEventSource);
+        ~GattClientNimble();
 
         // Implementation of services::GattClient
         void StartServiceDiscovery() override;
@@ -91,14 +97,13 @@ namespace services
 
         std::atomic<uint16_t> connectionHandle{ BLE_HS_CONN_HANDLE_NONE };
 
-        infra::QueueForOneReaderOneIrqWriter<DiscoveryEvent>::WithStorage<32> discoveryEvents{ [this]()
-            {
-                DeliverDiscoveryEvents();
-            } };
-        infra::QueueForOneReaderOneIrqWriter<ReceivedNotification>::WithStorage<16> receivedNotifications{ [this]()
-            {
-                DeliverNotifications();
-            } };
+        infra::BoundedDeque<DiscoveryEvent>::WithMaxSize<32> discoveryEvents;
+        StaticSemaphore_t discoveryEventsMutexStorage{};
+        SemaphoreHandle_t discoveryEventsMutex;
+
+        infra::BoundedDeque<ReceivedNotification>::WithMaxSize<16> receivedNotifications;
+        StaticSemaphore_t receivedNotificationsMutexStorage{};
+        SemaphoreHandle_t receivedNotificationsMutex;
 
         uint16_t operationConnectionHandle = BLE_HS_CONN_HANDLE_NONE;
         os_mbuf* operationBuffer = nullptr;

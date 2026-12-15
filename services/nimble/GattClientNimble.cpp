@@ -10,6 +10,7 @@
 #include "services/ble/Att.hpp"
 #include "services/ble/Gatt.hpp"
 #include "services/nimble/GapNimbleUtilities.hpp"
+#include "services/nimble/LockGuard.hpp"
 #include <algorithm>
 #include <array>
 #include <utility>
@@ -54,9 +55,19 @@ namespace services
 {
     GattClientNimble::GattClientNimble(GapEventSource& gapEventSource)
         : GapEventSink(gapEventSource)
+        , discoveryEventsMutex(xSemaphoreCreateMutexStatic(&discoveryEventsMutexStorage))
+        , receivedNotificationsMutex(xSemaphoreCreateMutexStatic(&receivedNotificationsMutexStorage))
     {
         really_assert(services::GapEventSink::Attached());
+        really_assert(discoveryEventsMutex != NULL);
+        really_assert(receivedNotificationsMutex != NULL);
         really_assert(ble_gattc_init() == 0);
+    }
+
+    GattClientNimble::~GattClientNimble()
+    {
+        vSemaphoreDelete(discoveryEventsMutex);
+        vSemaphoreDelete(receivedNotificationsMutex);
     }
 
     void GattClientNimble::StartServiceDiscovery()
@@ -319,35 +330,65 @@ namespace services
         if (buffer == nullptr)
             return;
 
-        if (receivedNotifications.Full())
+        LockGuard lock(receivedNotificationsMutex);
+
+        if (receivedNotifications.full())
         {
             really_assert_with_msg(!event.notify_rx.indication, "Indication received but notification queue is full");
             return;
         }
 
         const_cast<ble_gap_event&>(event).notify_rx.om = nullptr; // Prevent NimBLE from freeing the mbuf
-        receivedNotifications.AddFromInterrupt({ buffer, event.notify_rx.conn_handle, event.notify_rx.attr_handle, event.notify_rx.indication != 0 });
+        bool pendingDelivery = !receivedNotifications.empty();
+        receivedNotifications.push_back({ buffer, event.notify_rx.conn_handle, event.notify_rx.attr_handle, event.notify_rx.indication != 0 });
+
+        if (!pendingDelivery)
+            infra::EventDispatcher::Instance().Schedule([this]()
+                {
+                    DeliverNotifications();
+                });
     }
 
     int GattClientNimble::QueueDiscoveryEvent(DiscoveryEvent event)
     {
+        LockGuard lock(discoveryEventsMutex);
+
+        auto result = 0;
+
         // The last slot is kept for the completion; a non-zero return ends the NimBLE procedure without further callbacks
-        if (event.status == 0 && discoveryEvents.Size() >= discoveryEvents.Capacity() - 1)
+        if (event.status == 0 && discoveryEvents.size() >= discoveryEvents.max_size() - 1)
         {
             event.status = BLE_HS_ENOMEM;
-            discoveryEvents.AddFromInterrupt(event);
-            return BLE_HS_ENOMEM;
+            result = BLE_HS_ENOMEM;
         }
 
-        discoveryEvents.AddFromInterrupt(event);
-        return 0;
+        bool pendingDelivery = !discoveryEvents.empty();
+        discoveryEvents.push_back(event);
+
+        if (!pendingDelivery)
+            infra::EventDispatcher::Instance().Schedule([this]()
+                {
+                    DeliverDiscoveryEvents();
+                });
+
+        return result;
     }
 
     void GattClientNimble::DeliverDiscoveryEvents()
     {
-        while (!discoveryEvents.Empty())
+        while (true)
         {
-            const auto event = discoveryEvents.Get();
+            DiscoveryEvent event;
+
+            {
+                LockGuard lock(discoveryEventsMutex);
+                if (discoveryEvents.empty())
+                    break;
+
+                event = discoveryEvents.front();
+                discoveryEvents.pop_front();
+            }
+
             const auto connected = connectionHandle == event.connectionHandle;
 
             if (event.status == 0)
@@ -407,9 +448,19 @@ namespace services
 
     void GattClientNimble::DeliverNotifications()
     {
-        while (!receivedNotifications.Empty())
+        while (true)
         {
-            auto notification = receivedNotifications.Get();
+            ReceivedNotification notification;
+
+            {
+                LockGuard lock(receivedNotificationsMutex);
+                if (receivedNotifications.empty())
+                    break;
+
+                notification = receivedNotifications.front();
+                receivedNotifications.pop_front();
+            }
+
             if (connectionHandle == notification.connectionHandle)
             {
                 infra::ConstByteRange data = ToByteRange(notification.buffer, &notification.buffer);
