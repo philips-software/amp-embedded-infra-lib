@@ -339,10 +339,9 @@ namespace services
         }
 
         const_cast<ble_gap_event&>(event).notify_rx.om = nullptr; // Prevent NimBLE from freeing the mbuf
-        bool pendingDelivery = !receivedNotifications.empty();
         receivedNotifications.push_back({ buffer, event.notify_rx.conn_handle, event.notify_rx.attr_handle, event.notify_rx.indication != 0 });
 
-        if (!pendingDelivery)
+        if (!std::exchange(notificationDeliveryPending, true))
             infra::EventDispatcher::Instance().Schedule([this]()
                 {
                     DeliverNotifications();
@@ -362,10 +361,9 @@ namespace services
             result = BLE_HS_ENOMEM;
         }
 
-        bool pendingDelivery = !discoveryEvents.empty();
         discoveryEvents.push_back(event);
 
-        if (!pendingDelivery)
+        if (!std::exchange(discoveryEventDeliveryPending, true))
             infra::EventDispatcher::Instance().Schedule([this]()
                 {
                     DeliverDiscoveryEvents();
@@ -383,7 +381,10 @@ namespace services
             {
                 LockGuard lock(discoveryEventsMutex);
                 if (discoveryEvents.empty())
+                {
+                    discoveryEventDeliveryPending = false;
                     break;
+                }
 
                 event = discoveryEvents.front();
                 discoveryEvents.pop_front();
@@ -455,7 +456,10 @@ namespace services
             {
                 LockGuard lock(receivedNotificationsMutex);
                 if (receivedNotifications.empty())
+                {
+                    notificationDeliveryPending = false;
                     break;
+                }
 
                 notification = receivedNotifications.front();
                 receivedNotifications.pop_front();
