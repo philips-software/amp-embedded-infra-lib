@@ -436,7 +436,7 @@
 <p><strong>Expected response:</strong> GapCentralResponse.BondInformationReceived.</p>
 </div>
 <div class="paragraph">
-<p>Returns the number of bonds and the list of bonded devices. <code>persisted</code> is true when the bond list has been successfully saved to non-volatile memory. If false, pending changes may be lost on reset.</p>
+<p>Returns the number of bonds and the list of bonded devices, ordered from least-recently-used to most-recently-used. <code>persisted</code> is true when the bond list has been successfully saved to non-volatile memory. If false, pending changes may be lost on reset.</p>
 </div>
 <div class="imageblock kroki">
 <div class="content">
@@ -784,6 +784,8 @@ message BondInformation
 {
     uint32 currentBonds = 1;
     uint32 maxBonds = 2;
+
+    // Always ordered from least-recently-used to most-recently-used.
     repeated Bond bonds = 3 [(array_size) = 32];
 
     // Persisting the bond list to non-volatile memory is not instantaneous on all targets.
