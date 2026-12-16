@@ -146,6 +146,8 @@ message BondInformation
 {
     uint32 currentBonds = 1;
     uint32 maxBonds = 2;
+
+    // Always ordered from least-recently-used to most-recently-used.
     repeated Bond bonds = 3 [(array_size) = 32];
 
     // Persisting the bond list to non-volatile memory is not instantaneous on all targets.
