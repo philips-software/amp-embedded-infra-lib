@@ -163,7 +163,7 @@ include::partial$echoservices/gap_peripheral/GapPeripheral_SetDeviceName_sequenc
 
 *Expected response:* GapPeripheralResponse.BondInformationReceived.
 
-Returns the number of bonds and the list of bonded devices. `persisted` is true when the bond list has been successfully saved to non-volatile memory. If false, pending changes may be lost on reset.
+Returns the number of bonds and the list of bonded devices, ordered from least-recently-used to most-recently-used. `persisted` is true when the bond list has been successfully saved to non-volatile memory. If false, pending changes may be lost on reset.
 
 [mermaid]
 ....
