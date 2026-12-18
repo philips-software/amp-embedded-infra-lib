@@ -118,7 +118,7 @@ if (EMIL_INCLUDE_MBEDTLS OR NOT EMIL_EXTERNAL_MBEDTLS_TARGET STREQUAL "")
         )
     else()
         target_link_libraries(services.util PUBLIC
-            mbedcrypto
+            tfpsacrypto
         )
     endif()
 
@@ -130,8 +130,6 @@ if (EMIL_INCLUDE_MBEDTLS OR NOT EMIL_EXTERNAL_MBEDTLS_TARGET STREQUAL "")
         AesMbedTls.cpp
         AesMbedTls.hpp
         EchoInstantiationSecured.hpp
-        MbedTlsRandomDataGeneratorWrapper.cpp
-        MbedTlsRandomDataGeneratorWrapper.hpp
         SesameCryptoMbedTls.cpp
         SesameCryptoMbedTls.hpp
         SesameInstantiationSecured.hpp

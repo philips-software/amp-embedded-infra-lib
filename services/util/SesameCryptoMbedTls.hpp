@@ -2,11 +2,9 @@
 #define SERVICES_SESAME_CRYPTO_MBED_TLS_HPP
 
 #include "infra/util/BoundedVector.hpp"
-#include "mbedtls/ecdh.h"
-#include "mbedtls/ecp.h"
-#include "mbedtls/gcm.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/x509_crt.h"
+#include "psa/crypto.h"
 #include "services/util/SesameCrypto.hpp"
 
 namespace services
@@ -16,17 +14,15 @@ namespace services
     {
     public:
         explicit EcSecP256r1DiffieHellmanMbedTls(hal::SynchronousRandomDataGenerator& randomDataGenerator);
+        EcSecP256r1DiffieHellmanMbedTls(const EcSecP256r1DiffieHellmanMbedTls& other) = delete;
+        EcSecP256r1DiffieHellmanMbedTls& operator=(const EcSecP256r1DiffieHellmanMbedTls& other) = delete;
         ~EcSecP256r1DiffieHellmanMbedTls();
 
         std::array<uint8_t, 65> PublicKey() const override;
         std::array<uint8_t, 32> SharedSecret(infra::ConstByteRange otherPublicKey) const override;
 
     private:
-        hal::SynchronousRandomDataGenerator& randomDataGenerator;
-
-        mbedtls_ecp_group group;
-        mbedtls_mpi privateKey;
-        mbedtls_ecp_point publicKey;
+        psa_key_id_t key = PSA_KEY_ID_NULL;
     };
 
     class EcSecP256r1DsaSignerMbedTls
@@ -34,15 +30,14 @@ namespace services
     {
     public:
         EcSecP256r1DsaSignerMbedTls(infra::ConstByteRange dsaCertificatePrivateKey, hal::SynchronousRandomDataGenerator& randomDataGenerator);
+        EcSecP256r1DsaSignerMbedTls(const EcSecP256r1DsaSignerMbedTls& other) = delete;
+        EcSecP256r1DsaSignerMbedTls& operator=(const EcSecP256r1DsaSignerMbedTls& other) = delete;
         ~EcSecP256r1DsaSignerMbedTls();
 
         std::pair<std::array<uint8_t, 32>, std::array<uint8_t, 32>> Sign(infra::ConstByteRange data) const override;
 
     private:
-        hal::SynchronousRandomDataGenerator& randomDataGenerator;
-        mbedtls_ecp_group group;
-        mbedtls_mpi privateKey;
-        mbedtls_ecdh_context context;
+        psa_key_id_t key = PSA_KEY_ID_NULL;
     };
 
     class EcSecP256r1DsaVerifierMbedTls
@@ -51,14 +46,17 @@ namespace services
     public:
         explicit EcSecP256r1DsaVerifierMbedTls(infra::ConstByteRange dsaPublicKey);
         EcSecP256r1DsaVerifierMbedTls(infra::ConstByteRange dsaCertificate, infra::ConstByteRange rootCaCertificate);
+        EcSecP256r1DsaVerifierMbedTls(const EcSecP256r1DsaVerifierMbedTls& other) = delete;
+        EcSecP256r1DsaVerifierMbedTls& operator=(const EcSecP256r1DsaVerifierMbedTls& other) = delete;
         ~EcSecP256r1DsaVerifierMbedTls();
 
         bool Verify(infra::ConstByteRange data, infra::ConstByteRange r, infra::ConstByteRange s) const override;
 
     private:
-        mbedtls_ecp_group group;
-        mbedtls_ecp_point publicKey;
+        void ImportPublicKey(const mbedtls_pk_context& publicKey);
 
+    private:
+        psa_key_id_t key = PSA_KEY_ID_NULL;
         bool valid = false;
     };
 
@@ -74,6 +72,8 @@ namespace services
     {
     public:
         AesGcmEncryptionMbedTls();
+        AesGcmEncryptionMbedTls(const AesGcmEncryptionMbedTls& other) = delete;
+        AesGcmEncryptionMbedTls& operator=(const AesGcmEncryptionMbedTls& other) = delete;
         ~AesGcmEncryptionMbedTls();
 
         void EncryptWithKey(infra::ConstByteRange key) override;
@@ -82,7 +82,10 @@ namespace services
         bool Decrypt(infra::ConstByteRange iv, infra::ByteRange data) override;
 
     private:
-        mbedtls_gcm_context context;
+        void SetKey(infra::ConstByteRange key);
+
+    private:
+        psa_key_id_t key = PSA_KEY_ID_NULL;
     };
 
     namespace detail
@@ -133,7 +136,6 @@ namespace services
 
     private:
         mbedtls_x509write_cert dsaCertificate;
-        hal::SynchronousRandomDataGenerator& randomDataGenerator;
     };
 
     class EcSecP256r1PublicKey

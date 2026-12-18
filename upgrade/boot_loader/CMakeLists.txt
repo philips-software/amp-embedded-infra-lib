@@ -39,7 +39,7 @@ if (EMIL_INCLUDE_MBEDTLS OR NOT EMIL_EXTERNAL_MBEDTLS_TARGET STREQUAL "")
         )
     else()
         target_link_libraries(upgrade.boot_loader PUBLIC
-            mbedcrypto
+            tfpsacrypto
         )
     endif()
 

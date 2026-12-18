@@ -23,6 +23,7 @@ namespace application
 
     private:
         bool CheckDecryption(const std::vector<uint8_t>& original, const std::vector<uint8_t>& encrypted) const;
+        void Encrypt(const std::vector<uint8_t>& counter, const std::vector<uint8_t>& data, infra::ByteRange output) const;
 
         hal::SynchronousRandomDataGenerator& randomDataGenerator;
         infra::ConstByteRange key;

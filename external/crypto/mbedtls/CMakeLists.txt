@@ -1,7 +1,9 @@
+# The release archive is used instead of the git tag, because it contains the
+# TF-PSA-Crypto submodule and the generated sources (GEN_FILES requires Python packages).
 FetchContent_Declare(
     mbedtls
-    GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls
-    GIT_TAG 107ea89daaefb9867ea9121002fbbdf926780e98 # v3.6.2
+    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.2/mbedtls-4.1.2.tar.bz2
+    URL_HASH SHA256=392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126
 )
 
 set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL On)
@@ -10,6 +12,8 @@ set(DISABLE_PACKAGE_CONFIG_AND_INSTALL On CACHE INTERNAL "")
 set(ENABLE_TESTING Off CACHE INTERNAL "")
 set(ENABLE_PROGRAMS Off CACHE INTERNAL "")
 set(GEN_FILES Off CACHE INTERNAL "")
+set(MBEDTLS_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/mbedtls_emil_config.h" CACHE INTERNAL "")
+set(TF_PSA_CRYPTO_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/tf_psa_crypto_emil_config.h" CACHE INTERNAL "")
 
 # mbedtls uses CMAKE_C_COMPILER_ID to determine the type of compiler used.
 # When compiling with clang-cl, mbedtls thinks the clang compiler
@@ -35,10 +39,6 @@ set(CMAKE_CXX_COMPILER_ID ${ORIGINAL_CXX_COMPILER_ID})
 
 function(add_mbedtls_target_properties)
     foreach(target ${ARGN})
-        target_compile_definitions(${target} PUBLIC
-            MBEDTLS_CONFIG_FILE="mbedtls/mbedtls_emil_config.h"
-        )
-
         # mbedtls is a C library whose targets are also consumed by C++ code.
         # The $<C_COMPILER_ID> / $<CXX_COMPILER_ID> generator expressions are
         # unreliable in this scope: just above, the compiler id is temporarily
@@ -88,10 +88,40 @@ function(add_mbedtls_target_properties)
     endforeach()
 endfunction()
 
-add_mbedtls_target_properties(mbedcrypto mbedx509 mbedtls)
-set_target_properties(apidoc lib PROPERTIES FOLDER External/MbedTLS)
+function(collect_mbedtls_library_targets directory result)
+    get_property(targets DIRECTORY ${directory} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target ${targets})
+        get_target_property(type ${target} TYPE)
+        if (type MATCHES "^(STATIC|SHARED|OBJECT)_LIBRARY$")
+            list(APPEND libraryTargets ${target})
+        endif()
+    endforeach()
+
+    get_property(subdirectories DIRECTORY ${directory} PROPERTY SUBDIRECTORIES)
+    foreach(subdirectory ${subdirectories})
+        collect_mbedtls_library_targets(${subdirectory} subdirectoryTargets)
+        list(APPEND libraryTargets ${subdirectoryTargets})
+    endforeach()
+
+    set(${result} ${libraryTargets} PARENT_SCOPE)
+endfunction()
+
+# Most of the cryptography is built in object libraries; options must be applied to all of them
+FetchContent_GetProperties(mbedtls SOURCE_DIR mbedtlsSourceDir)
+collect_mbedtls_library_targets(${mbedtlsSourceDir} mbedtlsLibraryTargets)
+set_property(GLOBAL PROPERTY EMIL_MBEDTLS_LIBRARY_TARGETS ${mbedtlsLibraryTargets})
+
+add_mbedtls_target_properties(${mbedtlsLibraryTargets})
+
+foreach(target mbedtls-apidoc lib)
+    if (TARGET ${target})
+        set_target_properties(${target} PROPERTIES FOLDER External/MbedTLS)
+    endif()
+endforeach()
 
 # Without optimization bignum_core fails to compile due to lack of assembly registers
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(mbedcrypto PRIVATE $<$<CONFIG:Debug,DebugOptimized>:-O2>)
+    foreach(target ${mbedtlsLibraryTargets})
+        target_compile_options(${target} PRIVATE $<$<CONFIG:Debug,DebugOptimized>:-O2>)
+    endforeach()
 endif()

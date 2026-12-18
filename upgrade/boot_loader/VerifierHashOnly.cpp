@@ -1,5 +1,6 @@
 #include "upgrade/boot_loader/VerifierHashOnly.hpp"
-#include "mbedtls/sha256.h"
+#include "infra/util/ReallyAssert.hpp"
+#include "psa/crypto.h"
 
 namespace application
 {
@@ -20,9 +21,8 @@ namespace application
     {
         std::array<uint8_t, 32> hash;
 
-        mbedtls_sha256_context ctx;
-        mbedtls_sha256_init(&ctx);
-        mbedtls_sha256_starts(&ctx, 0);
+        psa_hash_operation_t operation = PSA_HASH_OPERATION_INIT;
+        really_assert(psa_hash_setup(&operation, PSA_ALG_SHA_256) == PSA_SUCCESS);
 
         auto message = data.first;
         while (message != data.second)
@@ -30,12 +30,12 @@ namespace application
             std::array<uint8_t, 256> buffer;
             auto size = std::min<std::size_t>(buffer.size(), data.second - message);
             flash.ReadBuffer(infra::ByteRange(buffer.data(), buffer.data() + size), message);
-            mbedtls_sha256_update(&ctx, buffer.data(), size);
+            really_assert(psa_hash_update(&operation, buffer.data(), size) == PSA_SUCCESS);
             message += size;
         }
 
-        mbedtls_sha256_finish(&ctx, hash.data());
-        mbedtls_sha256_free(&ctx);
+        std::size_t hashLength = 0;
+        really_assert(psa_hash_finish(&operation, hash.data(), hash.size(), &hashLength) == PSA_SUCCESS);
 
         return hash;
     }

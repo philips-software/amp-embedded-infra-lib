@@ -1,8 +1,8 @@
 #include "hal/generic/SynchronousRandomDataGeneratorGeneric.hpp"
-#include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
 #include "services/util/SesameCryptoMbedTls.hpp"
 #include "services/util/SesameSecured.hpp"
 #include "gmock/gmock.h"
+#include <numeric>
 
 class SesameCryptoMbedTlsPublicPrivateKeyTest
     : public testing::Test
@@ -55,7 +55,7 @@ public:
         mbedtls_x509write_crt_set_issuer_key(&writer, &const_cast<mbedtls_pk_context&>(rootPrivateKey.Context()));
 
         std::array<uint8_t, 512> buffer{};
-        auto size = mbedtls_x509write_crt_der(&writer, buffer.data(), buffer.size(), &services::MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
+        auto size = mbedtls_x509write_crt_der(&writer, buffer.data(), buffer.size());
         mbedtls_x509write_crt_free(&writer);
         really_assert(size > 0);
 
@@ -90,4 +90,22 @@ TEST_F(SesameCryptoMbedTlsCertificateTest, certificate_signed_with_sha1_is_rejec
     auto signature = signer.Sign(infra::MakeRange(data));
 
     EXPECT_THAT(sha1Verifier.Verify(infra::MakeRange(data), infra::MakeRange(signature.first), infra::MakeRange(signature.second)), testing::IsFalse());
+}
+
+TEST(HmacDrbgSha256MbedTlsTest, expands_seed_into_hmac_drbg_output)
+{
+    std::array<uint8_t, 48> seed;
+    std::iota(seed.begin(), seed.end(), 0);
+    std::array<uint8_t, 80> expandedMaterial{};
+
+    services::HmacDrbgSha256MbedTls().Expand(infra::MakeRange(seed), infra::MakeRange(expandedMaterial));
+
+    EXPECT_THAT(expandedMaterial, testing::ElementsAre(
+                                      0x0f, 0xfb, 0x80, 0x87, 0x5a, 0x3e, 0x90, 0x22, 0xa4, 0x94, 0x1a, 0x3f,
+                                      0xa1, 0xb0, 0xd3, 0x61, 0x1d, 0xf1, 0x4e, 0x1c, 0xf6, 0x51, 0xa7, 0x3c,
+                                      0xe9, 0x22, 0x9b, 0x9f, 0x3a, 0xd5, 0x68, 0x87, 0x68, 0x04, 0x28, 0x84,
+                                      0x57, 0x10, 0x28, 0x8e, 0xa4, 0x39, 0x1c, 0xa6, 0xf2, 0x1d, 0xf8, 0xcd,
+                                      0x88, 0xb7, 0xb2, 0x7a, 0x8d, 0xfc, 0x16, 0x55, 0x95, 0x40, 0x73, 0x97,
+                                      0x59, 0x48, 0x0c, 0x16, 0xa4, 0x1d, 0xe8, 0x95, 0xf7, 0x81, 0xff, 0x8a,
+                                      0x10, 0x03, 0x69, 0xa7, 0x8e, 0xeb, 0x2a, 0x5b));
 }

@@ -2,25 +2,46 @@
 #include "infra/stream/ByteOutputStream.hpp"
 #include "infra/stream/StringOutputStream.hpp"
 #include "infra/util/ReallyAssert.hpp"
+#include "mbedtls/asn1.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/platform_util.h"
-#include "mbedtls/version.h"
-#include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
-
-#if MBEDTLS_VERSION_MAJOR < 3
-#define MBEDTLS_PRIVATE(member) member
-#endif
+#include <array>
 
 namespace
 {
-    infra::ByteRange MakeByteRange(const mbedtls_mpi& number)
-    {
-        return infra::ByteRange(reinterpret_cast<unsigned char*>(number.MBEDTLS_PRIVATE(p)), reinterpret_cast<unsigned char*>(number.MBEDTLS_PRIVATE(p) + number.MBEDTLS_PRIVATE(n)));
-    }
-
     infra::ConstByteRange MakeConstByteRange(const mbedtls_x509_buf& buffer)
     {
         return infra::ConstByteRange(buffer.p, buffer.p + buffer.len);
+    }
+
+    bool IsRsaKey(const mbedtls_pk_context& key)
+    {
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        return mbedtls_pk_get_psa_attributes(&key, PSA_KEY_USAGE_SIGN_HASH, &attributes) == 0 && PSA_KEY_TYPE_IS_RSA(psa_get_key_type(&attributes));
+    }
+
+    mbedtls_svc_key_id_t ImportIntoPsa(const mbedtls_pk_context& key)
+    {
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        really_assert(mbedtls_pk_get_psa_attributes(&key, PSA_KEY_USAGE_SIGN_HASH, &attributes) == 0);
+
+        mbedtls_svc_key_id_t keyId = MBEDTLS_SVC_KEY_ID_INIT;
+        really_assert(mbedtls_pk_import_into_psa(&key, &attributes, &keyId) == 0);
+        return keyId;
+    }
+
+    // An exported RSA public key is an RSAPublicKey: SEQUENCE { modulus INTEGER, publicExponent INTEGER }
+    infra::ConstByteRange RsaPublicExponent(infra::ByteRange publicKey)
+    {
+        auto position = publicKey.begin();
+        std::size_t length = 0;
+        really_assert(mbedtls_asn1_get_tag(&position, publicKey.end(), &length, MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE) == 0);
+
+        unsigned char* integer = nullptr;
+        really_assert(mbedtls_asn1_get_integer(&position, publicKey.end(), &integer, &length) == 0);
+        really_assert(mbedtls_asn1_get_integer(&position, publicKey.end(), &integer, &length) == 0);
+
+        return infra::ConstByteRange(integer, integer + length);
     }
 }
 
@@ -59,11 +80,7 @@ namespace services
         int result = mbedtls_x509_crt_parse(&ownCertificate, reinterpret_cast<const unsigned char*>(certificate.data()), certificate.size());
         really_assert(result == 0);
 
-#if MBEDTLS_VERSION_MAJOR < 3
         result = mbedtls_pk_parse_key(&privateKey, reinterpret_cast<const unsigned char*>(key.data()), key.size(), nullptr, 0);
-#else
-        result = mbedtls_pk_parse_key(&privateKey, reinterpret_cast<const unsigned char*>(key.data()), key.size(), nullptr, 0, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-#endif
         really_assert(result == 0);
     }
 
@@ -72,11 +89,7 @@ namespace services
         int result = mbedtls_x509_crt_parse(&ownCertificate, certificate.begin(), certificate.size());
         really_assert(result == 0);
 
-#if MBEDTLS_VERSION_MAJOR < 3
-        result = mbedtls_pk_parse_key(&privateKey, reinterpret_cast<const unsigned char*>(key.begin()), key.size(), nullptr, 0);
-#else
-        result = mbedtls_pk_parse_key(&privateKey, key.begin(), key.size(), nullptr, 0, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-#endif
+        result = mbedtls_pk_parse_key(&privateKey, key.begin(), key.size(), nullptr, 0);
         really_assert(result == 0);
     }
 
@@ -89,27 +102,36 @@ namespace services
 
     void CertificatesMbedTls::GenerateNewKey(hal::SynchronousRandomDataGenerator& randomDataGenerator)
     {
-        if (mbedtls_pk_get_type(&privateKey) != MBEDTLS_PK_RSA)
+        if (!IsRsaKey(privateKey))
             return;
 
-        mbedtls_rsa_context* rsaContext = mbedtls_pk_rsa(privateKey);
-        really_assert(rsaContext != nullptr);
+        auto keyId = ImportIntoPsa(privateKey);
+        std::array<unsigned char, PSA_EXPORT_PUBLIC_KEY_MAX_SIZE> publicKey;
+        std::size_t publicKeySize = 0;
+        really_assert(psa_export_public_key(keyId, publicKey.data(), publicKey.size(), &publicKeySize) == PSA_SUCCESS);
+        really_assert(psa_destroy_key(keyId) == PSA_SUCCESS);
 
-        size_t keySizeInBits = mbedtls_pk_get_bitlen(&privateKey);
-        int32_t exponent = ExtractExponent(*rsaContext);
+        auto exponent = RsaPublicExponent(infra::ByteRange(publicKey.data(), publicKey.data() + publicKeySize));
 
-        int result = mbedtls_rsa_gen_key(rsaContext, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator, keySizeInBits, exponent);
-        really_assert(result == 0);
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        psa_set_key_type(&attributes, PSA_KEY_TYPE_RSA_KEY_PAIR);
+        psa_set_key_bits(&attributes, mbedtls_pk_get_bitlen(&privateKey));
+        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT);
+
+        psa_custom_key_parameters_t custom = PSA_CUSTOM_KEY_PARAMETERS_INIT;
+        mbedtls_svc_key_id_t newKeyId = MBEDTLS_SVC_KEY_ID_INIT;
+        really_assert(psa_generate_key_custom(&attributes, &custom, exponent.begin(), exponent.size(), &newKeyId) == PSA_SUCCESS);
+
+        mbedtls_pk_free(&privateKey);
+        mbedtls_pk_init(&privateKey);
+        really_assert(mbedtls_pk_copy_from_psa(newKeyId, &privateKey) == 0);
+        really_assert(psa_destroy_key(newKeyId) == PSA_SUCCESS);
     }
 
     void CertificatesMbedTls::WritePrivateKey(infra::BoundedString& outputBuffer)
     {
-        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
-        really_assert(mbedtls_pk_get_psa_attributes(&privateKey, PSA_KEY_USAGE_SIGN_HASH, &attributes) == 0);
-        really_assert(mbedtls_pk_get_type(&privateKey) == MBEDTLS_PK_RSA);
-
-        mbedtls_svc_key_id_t keyId = MBEDTLS_SVC_KEY_ID_INIT;
-        really_assert(mbedtls_pk_import_into_psa(&privateKey, &attributes, &keyId) == 0);
+        really_assert(IsRsaKey(privateKey));
+        auto keyId = ImportIntoPsa(privateKey);
 
         unsigned char contents[PSA_EXPORT_KEY_PAIR_MAX_SIZE];
         std::size_t contentsSize = 0;
@@ -193,18 +215,15 @@ namespace services
 
                 // Sign new certificate
                 unsigned char hash[64] = {};
+                const auto* mdInfo = mbedtls_md_info_from_type(ownCertificate.MBEDTLS_PRIVATE(sig_md));
 
-                if (mbedtls_md(mbedtls_md_info_from_type(ownCertificate.MBEDTLS_PRIVATE(sig_md)), tbsBegin.cend(), std::distance(tbsBegin.cend(), tbsEnd.cend()), hash) != 0)
+                if (mdInfo == nullptr || mbedtls_md(mdInfo, tbsBegin.cend(), std::distance(tbsBegin.cend(), tbsEnd.cend()), hash) != 0)
                     std::abort();
 
-                unsigned char signature[MBEDTLS_MPI_MAX_SIZE];
+                unsigned char signature[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
                 size_t signatureLength = 0;
 
-#if MBEDTLS_VERSION_MAJOR < 3
-                auto result = mbedtls_pk_sign(&privateKey, ownCertificate.sig_md, hash, 0, signature, &signatureLength, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-#else
-                auto result = mbedtls_pk_sign(&privateKey, ownCertificate.MBEDTLS_PRIVATE(sig_md), hash, 0, signature, sizeof(signature), &signatureLength, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
-#endif
+                auto result = mbedtls_pk_sign(&privateKey, ownCertificate.MBEDTLS_PRIVATE(sig_md), hash, mbedtls_md_get_size(mdInfo), signature, sizeof(signature), &signatureLength);
 
                 if (result != 0)
                     std::abort();
@@ -225,16 +244,6 @@ namespace services
     void CertificatesMbedTls::UpdateValidToDate()
     {
         ownCertificate.valid_to = unlimitedExpirationDate;
-    }
-
-    int32_t CertificatesMbedTls::ExtractExponent(const mbedtls_rsa_context& rsaContext) const
-    {
-        uint32_t exponent = 0;
-        mbedtls_mpi_write_binary(&rsaContext.MBEDTLS_PRIVATE(E), reinterpret_cast<unsigned char*>(&exponent), sizeof(uint32_t));
-        exponent = (exponent << 16) | (exponent >> 16);
-        exponent = ((exponent & 0x00ff00ff) << 8) | ((exponent & 0xff00ff00) >> 8);
-
-        return exponent;
     }
 
     void CertificatesMbedTls::X509AddAlgorithm(infra::Asn1Formatter& root, const mbedtls_x509_buf& oid) const

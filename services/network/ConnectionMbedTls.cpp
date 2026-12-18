@@ -15,11 +15,16 @@ extern "C"
 #endif
 
 #if defined(EMIL_MBEDTLS_CUSTOM_ENTROPY) and EMIL_MBEDTLS_CUSTOM_ENTROPY
-    int mbedtls_hardware_poll(void* data, unsigned char* output, size_t len, size_t* olen)
+#include "mbedtls/platform.h"
+
+    int mbedtls_platform_get_entropy(psa_driver_get_entropy_flags_t flags, size_t* estimate_bits, unsigned char* output, size_t output_size)
     {
+        if (flags != 0)
+            return PSA_ERROR_NOT_SUPPORTED;
+
         really_assert(services::MbedTlsAdapter::InstanceSet());
-        services::MbedTlsAdapter::Instance().RandomDataGenerator().GenerateRandomData(infra::ByteRange(output, output + len));
-        *olen = len;
+        services::MbedTlsAdapter::Instance().RandomDataGenerator().GenerateRandomData(infra::ByteRange(output, output + output_size));
+        *estimate_bits = 8 * output_size;
 
         return 0;
     }
@@ -33,7 +38,6 @@ namespace services
     ConnectionMbedTls::ConnectionMbedTls(infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)>&& createdObserver, CertificatesMbedTls& certificates,
         hal::SynchronousRandomDataGenerator& randomDataGenerator, const ParametersWorkaround& parameters)
         : createdObserver(std::move(createdObserver))
-        , randomDataGenerator(randomDataGenerator)
         , server(std::holds_alternative<ServerParameters>(parameters.parameters))
         , clientSession(std::holds_alternative<ClientParameters>(parameters.parameters) ? &std::get<ClientParameters>(parameters.parameters).session : nullptr)
         , receiveReader([this]()
@@ -43,17 +47,10 @@ namespace services
     {
         mbedtls_ssl_init(&sslContext);
         mbedtls_ssl_config_init(&sslConfig);
-        mbedtls_ctr_drbg_init(&ctr_drbg);
         mbedtls_ssl_conf_dbg(&sslConfig, StaticDebugWrapper, this);
 
-        int result;
-
-        result = mbedtls_ctr_drbg_seed(&ctr_drbg, &ConnectionMbedTls::StaticGenerateRandomData, this, nullptr, 0);
+        int result = mbedtls_ssl_config_defaults(&sslConfig, server ? MBEDTLS_SSL_IS_SERVER : MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
         assert(result == 0);
-
-        result = mbedtls_ssl_config_defaults(&sslConfig, server ? MBEDTLS_SSL_IS_SERVER : MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
-        assert(result == 0);
-        mbedtls_ssl_conf_rng(&sslConfig, mbedtls_ctr_drbg_random, &ctr_drbg);
         mbedtls_ssl_conf_authmode(&sslConfig, GetAuthMode(parameters));
 
         certificates.Config(sslConfig);
@@ -63,6 +60,10 @@ namespace services
 
         if (!server)
         {
+            // Without a hostname only the certificate chain is verified; SetHostname adds verification of the server name
+            result = mbedtls_ssl_set_hostname(&sslContext, nullptr);
+            assert(result == 0);
+
             // mbedTLS can only talk with itself if the client enables ALPN. ALPN requires at least one protocol.
             static const char* protos[] = { "http/1.1", nullptr };
             mbedtls_ssl_conf_alpn_protocols(&sslConfig, protos);
@@ -72,7 +73,6 @@ namespace services
             mbedtls_ssl_conf_tls13_key_exchange_modes(&sslConfig,
                 MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL |
                     MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL);
-            mbedtls_ssl_conf_tls13_enable_signal_new_session_tickets(&sslConfig, MBEDTLS_SSL_TLS1_3_SIGNAL_NEW_SESSION_TICKETS_ENABLED);
 #endif
         }
     }
@@ -94,6 +94,10 @@ namespace services
             }
 
             mbedtls_ssl_set_bio(&sslContext, this, &ConnectionMbedTls::StaticSslSend, &ConnectionMbedTls::StaticSslReceive, nullptr);
+
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+            mbedtls_ssl_set_user_data_p(&sslContext, this);
+#endif
 
             TryAllocateEncryptedSendStream();
         }
@@ -122,7 +126,6 @@ namespace services
 
         if (!destructed)
         {
-            mbedtls_ctr_drbg_free(&ctr_drbg);
             mbedtls_ssl_free(&sslContext);
             mbedtls_ssl_config_free(&sslConfig);
         }
@@ -151,6 +154,17 @@ namespace services
 
     void ConnectionMbedTls::DataReceived()
     {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        if (tlsFailed || destructed)
+            return;
+
+        if (asynchronousOperationPending)
+        {
+            receivePending = true;
+            return;
+        }
+#endif
+
         std::size_t startSize = receiveBuffer.size();
 
         while (!receiveBuffer.full())
@@ -161,6 +175,15 @@ namespace services
 
             sslReceiveProvidedData = false;
             int result = mbedtls_ssl_read(&sslContext, buffer.begin(), buffer.size());
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+            if (result == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS)
+            {
+                receiveBuffer.resize(newBufferStart);
+                asynchronousOperationPending = true;
+                receivePending = true;
+                break;
+            }
+#endif
             if (result == MBEDTLS_ERR_SSL_WANT_WRITE || result == MBEDTLS_ERR_SSL_WANT_READ)
             {
                 receiveBuffer.resize(newBufferStart);
@@ -190,6 +213,9 @@ namespace services
             }
             else if (result < 0)
             {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+                tlsFailed = true;
+#endif
                 encryptedSendWriter = nullptr;
                 TlsReadFailure(result);
                 ConnectionObserver::Subject().AbortAndDestroy();
@@ -212,13 +238,35 @@ namespace services
     {
         encryptedSendWriter = nullptr;
 
-        mbedtls_ctr_drbg_free(&ctr_drbg);
         mbedtls_ssl_free(&sslContext);
         mbedtls_ssl_config_free(&sslConfig);
         destructed = true;
 
         ConnectionWithHostname::Detach();
     }
+
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+    infra::WeakPtr<ConnectionMbedTls> ConnectionMbedTls::FromTlsContext(mbedtls_ssl_context& context)
+    {
+        auto* connection = static_cast<ConnectionMbedTls*>(mbedtls_ssl_get_user_data_p(&context));
+        really_assert(connection != nullptr);
+        return connection->WeakFromThis();
+    }
+
+    void ConnectionMbedTls::ResumeHandshake()
+    {
+        if (destructed || !asynchronousOperationPending)
+            return;
+
+        asynchronousOperationPending = false;
+        TrySend();
+        if (!destructed && !tlsFailed && !asynchronousOperationPending && receivePending)
+        {
+            receivePending = false;
+            DataReceived();
+        }
+    }
+#endif
 
     void ConnectionMbedTls::Close()
     {
@@ -385,12 +433,24 @@ namespace services
 
     void ConnectionMbedTls::TrySend()
     {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        if (tlsFailed || asynchronousOperationPending)
+            return;
+#endif
+
         while (!destructed && (initialHandshake || sending))
         {
             infra::ConstByteRange range = infra::MakeRange(sendBuffer);
             int result = initialHandshake
                              ? mbedtls_ssl_handshake(&sslContext)
                              : mbedtls_ssl_write(&sslContext, range.begin(), range.size());
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+            if (result == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS)
+            {
+                asynchronousOperationPending = true;
+                return;
+            }
+#endif
             if (result == MBEDTLS_ERR_SSL_WANT_WRITE || result == MBEDTLS_ERR_SSL_WANT_READ)
                 return;
             else if (result == MBEDTLS_ERR_SSL_BAD_INPUT_DATA) // Precondition failure
@@ -408,6 +468,9 @@ namespace services
 #endif
             else if (result < 0)
             {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+                tlsFailed = true;
+#endif
                 encryptedSendWriter = nullptr;
                 TlsWriteFailure(result);
                 // Since TrySend may be invoked from the destructor of StreamWriterMbedTls, and since ConnectionMbedTls holds the storage of that stream writer,
@@ -445,17 +508,6 @@ namespace services
         }
 
         TryAllocateSendStream();
-    }
-
-    int ConnectionMbedTls::StaticGenerateRandomData(void* data, unsigned char* output, std::size_t size)
-    {
-        reinterpret_cast<ConnectionMbedTls*>(data)->GenerateRandomData(infra::ByteRange(output, output + size));
-        return 0;
-    }
-
-    void ConnectionMbedTls::GenerateRandomData(infra::ByteRange data)
-    {
-        randomDataGenerator.GenerateRandomData(data);
     }
 
     void ConnectionMbedTls::StaticDebugWrapper(void* context, int level, const char* file, int line, const char* message)
@@ -854,7 +906,9 @@ namespace services
 
     MbedTlsAdapter::MbedTlsAdapter(hal::SynchronousRandomDataGenerator& randomDataGenerator)
         : randomDataGenerator(randomDataGenerator)
-    {}
+    {
+        really_assert(psa_crypto_init() == PSA_SUCCESS);
+    }
 
     hal::SynchronousRandomDataGenerator& MbedTlsAdapter::RandomDataGenerator() const
     {

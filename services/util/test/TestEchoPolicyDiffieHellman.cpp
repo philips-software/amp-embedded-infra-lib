@@ -12,7 +12,6 @@
 #include "protobuf/echo/test_doubles/ServiceStub.hpp"
 #include "services/network/test_doubles/ConnectionMock.hpp"
 #include "services/util/EchoPolicyDiffieHellman.hpp"
-#include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
 #include "services/util/test_doubles/SesameMock.hpp"
 
 namespace

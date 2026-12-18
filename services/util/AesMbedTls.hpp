@@ -1,7 +1,7 @@
 #ifndef SERVICES_AES_MBEDTLS_HPP
 #define SERVICES_AES_MBEDTLS_HPP
 
-#include "mbedtls/aes.h"
+#include "psa/crypto.h"
 #include "services/util/Aes.hpp"
 
 namespace services
@@ -11,12 +11,13 @@ namespace services
     {
     public:
         Aes128CtrMbedTls();
+        ~Aes128CtrMbedTls() override;
 
         void SetKey(const std::array<uint8_t, 16>& key) override;
         void Encrypt(std::array<uint8_t, 16>& counter, infra::ConstByteRange input, infra::ByteRange output) override;
 
     private:
-        mbedtls_aes_context context;
+        psa_key_id_t key = PSA_KEY_ID_NULL;
     };
 }
 

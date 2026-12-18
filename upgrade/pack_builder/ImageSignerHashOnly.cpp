@@ -1,5 +1,6 @@
 #include "upgrade/pack_builder/ImageSignerHashOnly.hpp"
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
+#include <stdexcept>
 
 namespace application
 {
@@ -27,11 +28,8 @@ namespace application
 
     void ImageSignerHashOnly::CalculateSha256(const std::vector<uint8_t>& image)
     {
-        mbedtls_sha256_context ctx;
-        mbedtls_sha256_init(&ctx);
-        mbedtls_sha256_starts(&ctx, 0);
-        mbedtls_sha256_update(&ctx, image.data(), image.size());
-        mbedtls_sha256_finish(&ctx, hash.data());
-        mbedtls_sha256_free(&ctx);
+        std::size_t hashLength = 0;
+        if (psa_hash_compute(PSA_ALG_SHA_256, image.data(), image.size(), hash.data(), hash.size(), &hashLength) != PSA_SUCCESS)
+            throw std::runtime_error("SHA-256 calculation failed");
     }
 }

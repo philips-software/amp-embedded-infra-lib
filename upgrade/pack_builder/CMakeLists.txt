@@ -46,7 +46,7 @@ if (EMIL_INCLUDE_MBEDTLS OR NOT EMIL_EXTERNAL_MBEDTLS_TARGET STREQUAL "")
         )
     else()
         target_link_libraries(upgrade.pack_builder PUBLIC
-            mbedcrypto
+            tfpsacrypto
         )
     endif()
 

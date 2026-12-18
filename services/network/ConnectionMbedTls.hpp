@@ -10,7 +10,6 @@
 #include "infra/util/InterfaceConnector.hpp"
 #include "infra/util/SharedObjectAllocatorFixedSize.hpp"
 #include "infra/util/SharedOptional.hpp"
-#include "mbedtls/ctr_drbg.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/ssl_cache.h"
 #include "services/network/CertificatesMbedTls.hpp"
@@ -59,6 +58,11 @@ namespace services
 
         void CreatedObserver(infra::SharedPtr<services::ConnectionObserver> connectionObserver);
 
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        static infra::WeakPtr<ConnectionMbedTls> FromTlsContext(mbedtls_ssl_context& context);
+        void ResumeHandshake();
+#endif
+
         // Implementation of ConnectionObserver
         void SendStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer) override;
         void DataReceived() override;
@@ -91,8 +95,6 @@ namespace services
         int SslSend(infra::ConstByteRange buffer);
         int SslReceive(infra::ByteRange buffer);
         void TrySend();
-        static int StaticGenerateRandomData(void* data, unsigned char* output, std::size_t size);
-        void GenerateRandomData(infra::ByteRange data);
         static void StaticDebugWrapper(void* context, int level, const char* file, int line, const char* message);
 
     private:
@@ -121,12 +123,10 @@ namespace services
 
     private:
         infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver;
-        hal::SynchronousRandomDataGenerator& randomDataGenerator;
         bool server;
         MbedTlsSession* clientSession = nullptr;
         mbedtls_ssl_context sslContext;
         mbedtls_ssl_config sslConfig;
-        mbedtls_ctr_drbg_context ctr_drbg;
 
         infra::BoundedDeque<uint8_t>::WithMaxSize<1024> receiveBuffer;
         infra::BoundedVector<uint8_t>::WithMaxSize<1024> sendBuffer;
@@ -147,6 +147,11 @@ namespace services
         bool closing = false;
         bool aborting = false;
         bool destructed = false;
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        bool asynchronousOperationPending = false;
+        bool receivePending = false;
+        bool tlsFailed = false;
+#endif
     };
 
     using AllocatorConnectionMbedTls = infra::SharedObjectAllocator<ConnectionMbedTls,
