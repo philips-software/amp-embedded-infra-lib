@@ -89,6 +89,8 @@ function(add_mbedtls_target_properties)
 endfunction()
 
 function(collect_mbedtls_library_targets directory result)
+    # Functions inherit the caller's variables; without resetting, each recursion level re-appends its parent's list
+    set(libraryTargets "")
     get_property(targets DIRECTORY ${directory} PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target ${targets})
         get_target_property(type ${target} TYPE)
@@ -99,6 +101,7 @@ function(collect_mbedtls_library_targets directory result)
 
     get_property(subdirectories DIRECTORY ${directory} PROPERTY SUBDIRECTORIES)
     foreach(subdirectory ${subdirectories})
+        set(subdirectoryTargets "")
         collect_mbedtls_library_targets(${subdirectory} subdirectoryTargets)
         list(APPEND libraryTargets ${subdirectoryTargets})
     endforeach()
