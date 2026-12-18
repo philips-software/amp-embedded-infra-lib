@@ -43,6 +43,7 @@ jobs:
       - name: Collect coverage
         run: |
           gcovr --sonarqube=coverage.xml \
+            --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
             --merge-mode-functions=separate \
             --merge-lines \
             --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
