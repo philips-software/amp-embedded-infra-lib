@@ -83,9 +83,10 @@ namespace services
 
         services::GapPeripheralNimble& gapPeripheral;
 
-        std::array<StaticSemaphore_t, 2> semaphoreBuffers{};
-        SemaphoreHandle_t semaphore;
-        SemaphoreHandle_t observerSemaphore;
+        StaticSemaphore_t gattDataQueueMutexStorage{};
+        SemaphoreHandle_t gattDataQueueMutex;
+        StaticSemaphore_t attributeStorageMutexStorage{};
+        SemaphoreHandle_t attributeStorageMutex;
     };
 }
 

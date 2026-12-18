@@ -115,6 +115,24 @@ include::partial$echoservices/gap_peripheral/GapPeripheral_SetScanResponseData_s
 
 === GetAdvertisingAddress
 
+*Allowed states:* standby, advertising, connected.
+
+*Expected response:* GapPeripheralResponse.AdvertisingAddress.
+
+The returned address depends on the current state and privacy mode:
+
+[cols="1,1,3",options="header"]
+|===
+|State |Privacy |Returned address
+
+|standby |enabled or disabled |Identity address.
+|advertising or connected |disabled |Identity address.
+|advertising |enabled |Current resolvable private advertising address, rotated periodically by the BLE stack.
+|connected |enabled |Resolvable private address used to establish the connection, unchanged for the whole connection.
+|===
+
+Standby always returns the identity address, even if privacy is enabled and the Node previously advertised or was connected. It does not return the last advertising or connection address.
+
 [mermaid]
 ....
 include::partial$echoservices/gap_peripheral/GapPeripheral_GetAdvertisingAddress_sequence.mmd[]
@@ -157,7 +175,7 @@ include::partial$echoservices/gap_peripheral/GapPeripheral_SetDeviceName_sequenc
 
 *Expected response:* GapPeripheralResponse.BondInformationReceived.
 
-Returns the number of bonds and the list of bonded devices. `persisted` is true when the bond list has been successfully saved to non-volatile memory. If false, pending changes may be lost on reset.
+Returns the number of bonds and the list of bonded devices, ordered from least-recently-used to most-recently-used. `persisted` is true when the bond list has been successfully saved to non-volatile memory. If false, pending changes may be lost on reset.
 
 [mermaid]
 ....
