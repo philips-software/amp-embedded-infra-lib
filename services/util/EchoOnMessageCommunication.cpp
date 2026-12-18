@@ -8,7 +8,9 @@ namespace services
     {}
 
     void EchoOnMessageCommunication::Initialized()
-    {}
+    {
+        EchoOnStreams::Initialized();
+    }
 
     void EchoOnMessageCommunication::SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer)
     {

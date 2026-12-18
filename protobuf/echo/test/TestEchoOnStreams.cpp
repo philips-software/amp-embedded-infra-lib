@@ -9,6 +9,7 @@
 #include "protobuf/echo/test_doubles/EchoMock.hpp"
 #include "protobuf/echo/test_doubles/ServiceStub.hpp"
 #include "gmock/gmock.h"
+#include <limits>
 
 namespace services
 {
@@ -34,6 +35,16 @@ namespace services
         {
             return EchoOnStreams::GrantSend(proxy);
         }
+
+        void InheritedMethodContents(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+        {
+            EchoOnStreams::MethodContents(std::move(reader));
+        }
+
+        void InheritedReleaseDeserializer()
+        {
+            EchoOnStreams::ReleaseDeserializer();
+        }
     };
 
     class EchoPolicyMock
@@ -49,6 +60,41 @@ class EchoOnStreamsTest
     : public testing::Test
 {
 public:
+    void UseInheritedReceiveHandling()
+    {
+        EXPECT_CALL(echo, StartingMethod(testing::_, testing::_, testing::_)).WillRepeatedly(testing::Invoke([](uint32_t serviceId, uint32_t methodId, infra::SharedPtr<services::MethodDeserializer>&& deserializer)
+            {
+                return std::move(deserializer);
+            }));
+        EXPECT_CALL(echo, MethodContents(testing::_)).WillRepeatedly(testing::Invoke([this](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+            {
+                echo.InheritedMethodContents(std::move(reader));
+            }));
+        EXPECT_CALL(echo, ReleaseDeserializer()).WillRepeatedly(testing::Invoke([this]()
+            {
+                echo.InheritedReleaseDeserializer();
+            }));
+    }
+
+    void ReceiveData(const std::vector<uint8_t>& newReceivedData)
+    {
+        receivedData = newReceivedData;
+        echo.DataReceived(reader.Emplace(infra::MakeRange(receivedData)));
+    }
+
+    void ExpectMethodDone(uint32_t value)
+    {
+        EXPECT_CALL(service, Method(value)).WillOnce(testing::Invoke([this]()
+            {
+                service.MethodDone();
+            }));
+    }
+
+    const std::vector<uint8_t> partOfHeader{ 1, (1 << 3) | 2 };
+    const std::vector<uint8_t> headerAndPartOfContents{ 1, (1 << 3) | 2, 2, 8 };
+    const std::vector<uint8_t> methodWithValue6{ 1, (1 << 3) | 2, 2, 8, 6 };
+
+    std::vector<uint8_t> receivedData;
     infra::SharedOptional<infra::ByteInputStreamReader> reader;
     testing::StrictMock<services::EchoErrorPolicyMock> errorPolicy;
     services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy> serializerFactory;
@@ -113,6 +159,59 @@ TEST_F(EchoOnStreamsTest, ReleaseReader_with_data_in_buffer)
     echo.DataReceived(reader.Emplace(infra::MakeRange(data)));
 
     echo.ReleaseReader();
+}
+
+TEST_F(EchoOnStreamsTest, Initialized_discards_partially_received_method_contents)
+{
+    UseInheritedReceiveHandling();
+    ReceiveData(headerAndPartOfContents);
+
+    echo.Initialized();
+
+    ExpectMethodDone(6);
+    ReceiveData(methodWithValue6);
+}
+
+TEST_F(EchoOnStreamsTest, Initialized_discards_partially_received_header)
+{
+    UseInheritedReceiveHandling();
+    ReceiveData(partOfHeader);
+
+    echo.Initialized();
+
+    ExpectMethodDone(6);
+    ReceiveData(methodWithValue6);
+}
+
+TEST_F(EchoOnStreamsTest, Initialized_discards_method_contents_held_by_deserializer)
+{
+    UseInheritedReceiveHandling();
+    infra::SharedPtr<infra::StreamReaderWithRewinding> heldContents;
+    EXPECT_CALL(echo, MethodContents(testing::_))
+        .WillOnce(testing::Invoke([&heldContents](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+            {
+                heldContents = std::move(reader);
+            }))
+        .RetiresOnSaturation();
+    ReceiveData(headerAndPartOfContents);
+
+    echo.Initialized();
+    ReceiveData(methodWithValue6);
+
+    ExpectMethodDone(6);
+    EXPECT_THAT(heldContents->ExtractContiguousRange(std::numeric_limits<std::size_t>::max()), testing::IsEmpty());
+    heldContents = nullptr;
+}
+
+TEST_F(EchoOnStreamsTest, message_is_received_after_repeated_Initialized_without_partial_message)
+{
+    UseInheritedReceiveHandling();
+
+    echo.Initialized();
+    echo.Initialized();
+
+    ExpectMethodDone(6);
+    ReceiveData(methodWithValue6);
 }
 
 TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
