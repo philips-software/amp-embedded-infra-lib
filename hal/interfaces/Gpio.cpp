@@ -12,10 +12,8 @@ namespace hal
     {}
 
     GpioPinOwner::GpioPinOwner(GpioPinOwner&& other) noexcept(true)
-        : pin{ other.pin }
-    {
-        other.pin = nullptr;
-    }
+        : pin{ std::exchange(other.pin, nullptr) }
+    {}
 
     GpioPinOwner& GpioPinOwner::operator=(GpioPinOwner&& other) noexcept(true)
     {

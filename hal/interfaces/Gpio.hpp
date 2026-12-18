@@ -64,7 +64,7 @@ namespace hal
         GpioPinOwner(const GpioPinOwner& other) = delete;
         GpioPinOwner& operator=(const GpioPinOwner& other) = delete;
 
-        GpioPinOwner(GpioPinOwner&& other) noexcept(true);
+        explicit GpioPinOwner(GpioPinOwner&& other) noexcept(true);
         GpioPinOwner& operator=(GpioPinOwner&& other) noexcept(true);
 
         ~GpioPinOwner();
@@ -102,8 +102,8 @@ namespace hal
     public:
         explicit OutputPin(GpioPin& pin, bool startState = false);
 
-        OutputPin(GpioPinOwner&& pin, bool startState = false) noexcept(true);
-        OutputPin(OutputPin&& other, bool startState = false) noexcept(true);
+        explicit OutputPin(GpioPinOwner&& pin, bool startState = false) noexcept(true);
+        explicit OutputPin(OutputPin&& other, bool startState = false) noexcept(true);
 
         OutputPin(const OutputPin& other) = delete;
         OutputPin& operator=(const OutputPin& other) = delete;
