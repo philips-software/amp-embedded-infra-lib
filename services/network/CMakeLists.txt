@@ -115,7 +115,9 @@ if (EMIL_INCLUDE_MBEDTLS OR NOT EMIL_EXTERNAL_MBEDTLS_TARGET STREQUAL "")
         )
     endif()
 
-    target_compile_definitions(services.network PRIVATE EMIL_MBEDTLS_CUSTOM_ENTROPY=$<BOOL:${EMIL_MBEDTLS_CUSTOM_ENTROPY}>)
+    target_link_libraries(services.network PUBLIC
+        services.mbedtls_adapter
+    )
 
     target_sources(services.network PRIVATE
         CertificatesMbedTls.cpp

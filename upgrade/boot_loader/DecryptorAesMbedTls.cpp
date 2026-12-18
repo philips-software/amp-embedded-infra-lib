@@ -1,24 +1,14 @@
 #include "upgrade/boot_loader/DecryptorAesMbedTls.hpp"
 #include "infra/util/ReallyAssert.hpp"
+#include <algorithm>
 
 namespace application
 {
     DecryptorAesMbedTls::DecryptorAesMbedTls(infra::ConstByteRange key)
-        : currentStreamBlock()
+        : keyMaterial(key.begin(), key.begin() + std::min(key.size(), maxKeyLength))
+        , currentStreamBlock()
         , counter()
-    {
-        really_assert(psa_crypto_init() == PSA_SUCCESS);
-
-        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
-        psa_set_key_type(&attributes, PSA_KEY_TYPE_AES);
-        psa_set_key_bits(&attributes, key.size() * 8);
-        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT);
-        psa_set_key_algorithm(&attributes, PSA_ALG_ECB_NO_PADDING);
-
-        // An invalid key is only an error when data is decrypted; unencrypted packs never use the decryptor
-        if (psa_import_key(&attributes, key.begin(), key.size(), &this->key) != PSA_SUCCESS)
-            this->key = PSA_KEY_ID_NULL;
-    }
+    {}
 
     DecryptorAesMbedTls::~DecryptorAesMbedTls()
     {
@@ -54,9 +44,23 @@ namespace application
         return true;
     }
 
+    // The key is imported on first use: psa_crypto_init seeds the random generator, whose entropy source may not exist yet during start-up
+    void DecryptorAesMbedTls::ImportKey()
+    {
+        really_assert(psa_crypto_init() == PSA_SUCCESS);
+
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        psa_set_key_type(&attributes, PSA_KEY_TYPE_AES);
+        psa_set_key_bits(&attributes, keyMaterial.size() * 8);
+        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT);
+        psa_set_key_algorithm(&attributes, PSA_ALG_ECB_NO_PADDING);
+        really_assert(psa_import_key(&attributes, keyMaterial.data(), keyMaterial.size(), &key) == PSA_SUCCESS);
+    }
+
     void DecryptorAesMbedTls::NextStreamBlock()
     {
-        really_assert(key != PSA_KEY_ID_NULL);
+        if (key == PSA_KEY_ID_NULL)
+            ImportKey();
 
         std::size_t length = 0;
         really_assert(psa_cipher_encrypt(key, PSA_ALG_ECB_NO_PADDING, counter.data(), counter.size(), currentStreamBlock.data(), currentStreamBlock.size(), &length) == PSA_SUCCESS);

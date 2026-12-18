@@ -12,6 +12,7 @@
 #include "infra/util/SharedOptional.hpp"
 #include "mbedtls/ssl.h"
 #include "mbedtls/ssl_cache.h"
+#include "services/mbedtls_adapter/MbedTlsAdapter.hpp"
 #include "services/network/CertificatesMbedTls.hpp"
 #include "services/network/Connection.hpp"
 #include "services/network/ConnectionFactoryWithNameResolver.hpp"
@@ -347,18 +348,6 @@ namespace services
         ClientConnectionObserverFactoryWithNameResolver* clientConnectionFactory = nullptr;
         infra::IntrusiveList<ClientConnectionObserverFactoryWithNameResolver> waitingConnects;
         infra::BoundedConstString hostname;
-    };
-
-    class MbedTlsAdapter
-        : public infra::InterfaceConnector<MbedTlsAdapter>
-    {
-    public:
-        explicit MbedTlsAdapter(hal::SynchronousRandomDataGenerator& randomDataGenerator);
-
-        hal::SynchronousRandomDataGenerator& RandomDataGenerator() const;
-
-    private:
-        hal::SynchronousRandomDataGenerator& randomDataGenerator;
     };
 }
 

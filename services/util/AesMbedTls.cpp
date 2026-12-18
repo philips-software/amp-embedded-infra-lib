@@ -3,10 +3,7 @@
 
 namespace services
 {
-    Aes128CtrMbedTls::Aes128CtrMbedTls()
-    {
-        really_assert(psa_crypto_init() == PSA_SUCCESS);
-    }
+    Aes128CtrMbedTls::Aes128CtrMbedTls() = default;
 
     Aes128CtrMbedTls::~Aes128CtrMbedTls()
     {
@@ -15,6 +12,7 @@ namespace services
 
     void Aes128CtrMbedTls::SetKey(const std::array<uint8_t, 16>& key)
     {
+        really_assert(psa_crypto_init() == PSA_SUCCESS);
         psa_destroy_key(this->key);
 
         psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;

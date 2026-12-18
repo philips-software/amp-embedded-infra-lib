@@ -211,10 +211,7 @@ namespace services
         }
     }
 
-    AesGcmEncryptionMbedTls::AesGcmEncryptionMbedTls()
-    {
-        InitializePsaCrypto();
-    }
+    AesGcmEncryptionMbedTls::AesGcmEncryptionMbedTls() = default;
 
     AesGcmEncryptionMbedTls::~AesGcmEncryptionMbedTls()
     {
@@ -252,6 +249,7 @@ namespace services
 
     void AesGcmEncryptionMbedTls::SetKey(infra::ConstByteRange key)
     {
+        InitializePsaCrypto();
         psa_destroy_key(this->key);
 
         psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;

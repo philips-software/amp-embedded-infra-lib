@@ -113,6 +113,11 @@ set_property(GLOBAL PROPERTY EMIL_MBEDTLS_LIBRARY_TARGETS ${mbedtlsLibraryTarget
 
 add_mbedtls_target_properties(${mbedtlsLibraryTargets})
 
+# The PSA random generator takes its entropy from mbedtls_platform_get_entropy, which services.mbedtls_adapter provides
+if (EMIL_MBEDTLS_CUSTOM_ENTROPY AND NOT EMIL_HOST_BUILD)
+    target_link_libraries(tfpsacrypto PUBLIC services.mbedtls_adapter)
+endif()
+
 foreach(target mbedtls-apidoc lib)
     if (TARGET ${target})
         set_target_properties(${target} PROPERTIES FOLDER External/MbedTLS)
