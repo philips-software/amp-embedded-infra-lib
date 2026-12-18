@@ -322,7 +322,7 @@ are made regarding cryptographic schemes.</p>
 <div class="paragraph">
 <p>Encryption and authentication is done with <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf"><code>AES-128</code></a> in
 <a href="https://en.wikipedia.org/wiki/Galois/Counter_Mode"><code>GCM</code></a> mode. <code>AES-128-GCM</code> requires a 128 bit
-key and an 128 bit Initialisation Vector (IV). Both directions of communication require their own unique key/IV pair.</p>
+key and a 96 bit Initialisation Vector (IV). Both directions of communication require their own unique key/IV pair.</p>
 </div>
 <div class="paragraph">
 <p>Each message is encrypted with <code>AES-128-GCM</code> with the key and IV as parameters. This results in
@@ -395,17 +395,19 @@ are of the Diffie-Hellman protocol.</p>
 certificate by which the peer&#8217;s certificate&#8217;s validity is checked. In the latter case, a peer will
 use the <code>PresentCertificate</code> method of the <code>DiffieHellmanKeyEstablishment</code> ECHO service to inform its
 peer of a certificate to be used. A certificate is either presented in PEM or in DER format.
-A party will verify each certificate presented in this way by
-validating it against either one of the installed root certificates, or one of the earlier presented
-certificates.</p>
-</div>
-<div class="paragraph">
-<p>After any certificate exchange, a party will generate a new Elliptic Curve Diffie-Hellman public/private
+A party will verify the first certificate presented in this way by
+validating it against one of the installed root certificates. Any subsequently presented certificates is
+verified against the previously presented certificate. The last presented certificate is used to verify the
+signature over the Diffie-Hellman key exchange. Therefore, if a chain of certificates is used, then each
+certificate of that chain must be presented in the order of the certificate signed by the root first, all
+the way to the device certificate last.
+After any certificate exchange, a party will generate a new Elliptic Curve Diffie-Hellman public/private
 key pair on the 256-bit curve defined by <a href="https://doi.org/10.6028/NIST.FIPS.186-5">FIPS 186-5</a> and
 <a href="https://www.secg.org/sec1-v2.pdf">SEC1</a> (<code>SECP256R1</code>). It will then encode its public
 key (which is a point of the elliptic curve) in the 65-byte uncompressed representation as defined in
 SEC1 paragraph 2.3.3. It then uses <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf"><code>ECDSA</code></a>
-on the same <code>SECP256R1</code> curve to compute the signature values <code>r</code> and <code>s</code>.
+on the same <code>SECP256R1</code> curve to compute the signature values <code>r</code> and <code>s</code>. The signature is computed over the
+SHA-256 hash of the 65-byte public key, and <code>r</code> and <code>s</code> are each encoded as 32-byte big-endian numbers.
 After computing the public/private key and the signatures, it sends the public key and the <code>r</code> and <code>s</code> values
 using the <code>Exchange</code> method of the <code>DiffieHellmanKeyEstablishment</code> ECHO interface to its peer.</p>
 </div>
@@ -435,6 +437,40 @@ of chunks suitable to send over SESAME (so the maximum buffer size advertised by
 be taken into account), and sending those chunks. On the receiving end, those chunks are reassembled,
 and parsed as ECHO messages. Since ECHO is able to handle a continuous stream of data, multiple
 ECHO messages being concatenated do not pose any difficulties.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_cryptographic_primitives"><a class="anchor" href="#_cryptographic_primitives"></a>Cryptographic primitives</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The cryptographic operations used by the secured layer and the Diffie-Hellman scheme are abstracted by the
+interfaces in services/util/SesameCrypto.hpp, so that the implementation can be replaced without changing the
+protocol:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>EcSecP256r1DiffieHellman</code>: provides the 65-byte uncompressed public key and computes the 32-byte shared secret
+from the public key of the peer. A new object is created for each key exchange.</p>
+</li>
+<li>
+<p><code>EcSecP256r1DsaSigner</code>: signs data and returns the 32-byte values <code>r</code> and <code>s</code>.</p>
+</li>
+<li>
+<p><code>EcSecP256r1DsaVerifier</code>: verifies <code>r</code> and <code>s</code> over data. A new verifier is created for each certificate
+presented by the peer, from that certificate and the root CA certificate.</p>
+</li>
+<li>
+<p><code>HmacDrbgSha256</code>: expands the shared secret into key material.</p>
+</li>
+<li>
+<p><code>AesGcmEncryption</code>: <code>AES-128-GCM</code> with a 128-bit key and a 12-byte IV. <code>Encrypt</code> and <code>Decrypt</code> work in place
+ on a range containing the payload followed by 16 bytes of tag space. <code>Encrypt</code> writes the tag into that space;
+ <code>Decrypt</code> authenticates the tag and fails when authentication does not succeed.
+<code>AesGcmEncryptors</code> groups the encryption objects for the send and the receive direction.</p>
+</li>
+</ul>
 </div>
 </div>
 </div>
@@ -472,7 +508,7 @@ Most of the classes are part of services/util.</p>
 <p>SesameWindowed (services/util/SesameWindowed.hpp)</p>
 </li>
 <li>
-<p>SesameSecured (services/utilSesameSecured.hpp)</p>
+<p>SesameSecured (services/util/SesameSecured.hpp)</p>
 </li>
 </ol>
 </div>
@@ -487,8 +523,35 @@ Hardcoded Keys scheme on top of SESAME with security.</p>
 </div>
 <div class="paragraph">
 <p>EchoPolicyDiffieHellman (services/util/EchoPolicyDiffieHellman.hpp) adds a policy to implement the
-Diffie-Hellman scheme on top of SESAME with security. This class is instantiated with
-one root certificate which is used to verify one certificate received by a peer.</p>
+Diffie-Hellman scheme on top of SESAME with security. This class is constructed with an
+<code>EchoPolicyDiffieHellman::Crypto</code>, which holds:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>a creator of key exchange objects (<code>EcSecP256r1DiffieHellman</code>),</p>
+</li>
+<li>
+<p>a signer (<code>EcSecP256r1DsaSigner</code>),</p>
+</li>
+<li>
+<p>a creator of verifiers (<code>EcSecP256r1DsaVerifier</code>),</p>
+</li>
+<li>
+<p>a key expander (<code>HmacDrbgSha256</code>),</p>
+</li>
+<li>
+<p>the encryptors for the secured layer (<code>AesGcmEncryptors</code>), and</p>
+</li>
+<li>
+<p>an <code>EchoPolicyDiffieHellman::KeyMaterial</code> with the byte ranges <code>dsaCertificate</code>,
+<code>dsaCertificatePrivateKey</code> and <code>rootCaCertificate</code>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><code>dsaCertificatePrivateKey</code> is an opaque byte range that is passed to the crypto backend, which defines how it is
+interpreted and used.</p>
 </div>
 </div>
 </div>
