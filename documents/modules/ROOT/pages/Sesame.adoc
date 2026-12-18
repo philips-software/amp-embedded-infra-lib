@@ -224,9 +224,12 @@ In order to verify the signature, a party must either have the certificate of it
 certificate by which the peer's certificate's validity is checked. In the latter case, a peer will
 use the `PresentCertificate` method of the `DiffieHellmanKeyEstablishment` ECHO service to inform its
 peer of a certificate to be used. A certificate is either presented in PEM or in DER format.
-A party will verify each certificate presented in this way by
-validating it against either one of the installed root certificates, or one of the earlier presented
-certificates.
+A party will verify the first certificate presented in this way by
+validating it against one of the installed root certificates. Any subsequently presented certificates is
+verified against the previously presented certificate. The last presented certificate is used to verify the
+signature over the Diffie-Hellman key exchange. Therefore, if a chain of certificates is used, then each
+certificate of that chain must be presented in the order of the certificate signed by the root first, all
+the way to the device certificate last.
 After any certificate exchange, a party will generate a new Elliptic Curve Diffie-Hellman public/private
 key pair on the 256-bit curve defined by link:https://doi.org/10.6028/NIST.FIPS.186-5[FIPS 186-5] and
 link:https://www.secg.org/sec1-v2.pdf[SEC1] (`SECP256R1`). It will then encode its public
