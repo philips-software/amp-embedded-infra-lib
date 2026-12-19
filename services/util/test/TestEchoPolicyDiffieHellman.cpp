@@ -38,13 +38,13 @@ public:
         EXPECT_CALL(lowerLeft, MaxSendMessageSize()).WillRepeatedly(testing::Return(10000));
         EXPECT_CALL(lowerRight, MaxSendMessageSize()).WillRepeatedly(testing::Return(10000));
 
-        EXPECT_CALL(lowerLeft, RequestSendMessage(testing::_)).WillRepeatedly(testing::Invoke([this]()
+        EXPECT_CALL(lowerLeft, RequestSendMessage(testing::_, testing::_)).WillRepeatedly(testing::Invoke([this]()
             {
                 assert(!lowerLeftRequest);
                 lowerLeftRequest = true;
             }));
 
-        EXPECT_CALL(lowerRight, RequestSendMessage(testing::_)).WillRepeatedly(testing::Invoke([this]()
+        EXPECT_CALL(lowerRight, RequestSendMessage(testing::_, testing::_)).WillRepeatedly(testing::Invoke([this]()
             {
                 assert(!lowerRightRequest);
                 lowerRightRequest = true;
@@ -95,7 +95,9 @@ public:
     }
 
     services::MethodSerializerFactory::ForServices<services::ServiceStub, sesame_security::DiffieHellmanKeyEstablishment>::AndProxies<services::ServiceStubProxy, sesame_security::DiffieHellmanKeyEstablishmentProxy> serializerFactoryLeft;
+    services::MethodSerializerFactory::ForServices<services::ServiceStub, sesame_security::DiffieHellmanKeyEstablishment>::AndProxies<services::ServiceStubProxy, sesame_security::DiffieHellmanKeyEstablishmentProxy> blueSerializerFactoryLeft;
     services::MethodSerializerFactory::ForServices<services::ServiceStub, sesame_security::DiffieHellmanKeyEstablishment>::AndProxies<services::ServiceStubProxy, sesame_security::DiffieHellmanKeyEstablishmentProxy> serializerFactoryRight;
+    services::MethodSerializerFactory::ForServices<services::ServiceStub, sesame_security::DiffieHellmanKeyEstablishment>::AndProxies<services::ServiceStubProxy, sesame_security::DiffieHellmanKeyEstablishmentProxy> blueSerializerFactoryRight;
     testing::StrictMock<services::EchoErrorPolicyMock> errorPolicy;
     testing::StrictMock<hal::SynchronousRandomDataGeneratorMock> randomDataGenerator;
     infra::Execute e{
@@ -136,7 +138,7 @@ public:
     std::string certificateRightPem{ infra::AsStdString(certificateRight.Pem()) };
     infra::BoundedVector<uint8_t>::WithMaxSize<512> certificateRightDer{ certificateRight.Der() };
 
-    services::EchoOnSesame echoOnSesameLeft{ securedLeft, serializerFactoryLeft, errorPolicy };
+    services::EchoOnSesame echoOnSesameLeft{ securedLeft, serializerFactoryLeft, blueSerializerFactoryLeft, services::echoChannelRoutingAllRed, errorPolicy };
     testing::StrictMock<EchoPolicyDiffieHellmanWithCryptoMbedTlsMock> echoPolicyLeft{ echoOnSesameLeft, echoOnSesameLeft, securedLeft, services::EchoPolicyDiffieHellman::KeyMaterial{ infra::MakeRange(certificateLeftDer), infra::MakeRange(privateKeyLeftDer), infra::MakeRange(rootCaCertificateDer) }, randomDataGenerator };
 };
 
@@ -149,7 +151,7 @@ public:
         Initialized();
     }
 
-    services::EchoOnSesame echoOnSesameRight{ securedRight, serializerFactoryRight, errorPolicy };
+    services::EchoOnSesame echoOnSesameRight{ securedRight, serializerFactoryRight, blueSerializerFactoryRight, services::echoChannelRoutingAllRed, errorPolicy };
     testing::StrictMock<EchoPolicyDiffieHellmanWithCryptoMbedTlsMock> echoPolicyRight{ echoOnSesameRight, echoOnSesameRight, securedRight, services::EchoPolicyDiffieHellman::KeyMaterial{ infra::MakeRange(certificateRightDer), infra::MakeRange(privateKeyRightDer), infra::MakeRange(rootCaCertificateDer) }, randomDataGenerator };
 
     services::ServiceStubProxy serviceProxy{ echoOnSesameLeft };
@@ -267,7 +269,7 @@ class EchoPolicyDiffieHellmanAdversaryTest
     : public EchoPolicyDiffieHellmanTestBase
 {
 public:
-    services::EchoOnSesame echoPolicyRight{ securedRight, serializerFactoryRight };
+    services::EchoOnSesame echoPolicyRight{ securedRight, serializerFactoryRight, blueSerializerFactoryRight, services::echoChannelRoutingAllRed };
     testing::StrictMock<DiffieHellmanKeyEstablishmentMock> keyEstablishment{ echoPolicyRight };
     sesame_security::DiffieHellmanKeyEstablishmentProxy proxy{ echoPolicyRight };
 
@@ -443,7 +445,7 @@ class EchoPolicyDiffieHellmanMethodDoneTest
 public:
     EchoPolicyDiffieHellmanMethodDoneTest()
     {
-        ON_CALL(echo, SerializerFactory()).WillByDefault(testing::ReturnRef(serializerFactory));
+        ON_CALL(echo, SerializerFactory(services::EchoChannel::red)).WillByDefault(testing::ReturnRef(serializerFactory));
     }
 
     std::vector<uint8_t> CertificateMessage()
@@ -510,7 +512,7 @@ TEST_F(EchoPolicyDiffieHellmanMethodDoneTest, exchange_without_certificate_calls
 {
     testing::InSequence sequence;
     EXPECT_CALL(policy, KeyExchangeFailed());
-    EXPECT_CALL(echo, ServiceDone());
+    EXPECT_CALL(echo, ServiceDone(services::EchoChannel::red));
 
     ExecuteMethod(sesame_security::DiffieHellmanKeyEstablishment::idExchange, ExchangeMessage());
 }
@@ -522,11 +524,11 @@ TEST_F(EchoPolicyDiffieHellmanMethodDoneTest, successful_exchange_calls_service_
             observer.Initialized();
         });
 
-    EXPECT_CALL(echo, ServiceDone());
+    EXPECT_CALL(echo, ServiceDone(services::EchoChannel::red));
     {
         testing::InSequence sequence;
         EXPECT_CALL(policy, KeyExchangeSuccessful());
-        EXPECT_CALL(echo, ServiceDone());
+        EXPECT_CALL(echo, ServiceDone(services::EchoChannel::red));
     }
 
     ExecuteMethod(sesame_security::DiffieHellmanKeyEstablishment::idPresentCertificate, CertificateMessage());

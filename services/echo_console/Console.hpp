@@ -197,9 +197,10 @@ namespace application
         // Implementation of Echo
         void SetPolicy(services::EchoPolicy& policy) override;
         void RequestSend(services::ServiceProxy& serviceProxy) override;
-        void ServiceDone() override;
+        void ServiceDone(services::EchoChannel channel) override;
         void CancelRequestSend(services::ServiceProxy& serviceProxy) override;
-        services::MethodSerializerFactory& SerializerFactory() override;
+        services::MethodSerializerFactory& SerializerFactory(services::EchoChannel channel) override;
+        services::EchoChannel ChannelForService(uint32_t serviceId) const override;
 
     private:
         struct MessageTokens

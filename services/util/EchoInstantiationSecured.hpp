@@ -17,9 +17,9 @@ namespace main_
     struct EchoOnSesameSecured
     {
         template<class... Args>
-        EchoOnSesameSecured(services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, Args&&... sesameSecuredArgs)
+        EchoOnSesameSecured(services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, Args&&... sesameSecuredArgs)
             : sesameSecured(std::forward<Args>(sesameSecuredArgs)...)
-            , echo(sesameSecured.secured, serializerFactory, echoErrorPolicy)
+            , echo(sesameSecured.secured, redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy)
         {
         }
 
@@ -39,8 +39,8 @@ namespace main_
         : EchoOnSesameSecured
     {
         template<class... Args>
-        EchoOnSesameSecuredSymmetricKey(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, Args&&... sesameSecuredArgs)
-            : EchoOnSesameSecured(serializerFactory, echoErrorPolicy, std::forward<Args>(sesameSecuredArgs)...)
+        EchoOnSesameSecuredSymmetricKey(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, Args&&... sesameSecuredArgs)
+            : EchoOnSesameSecured(redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, std::forward<Args>(sesameSecuredArgs)...)
             , policy(echo, echo, sesameSecured.secured, randomDataGenerator)
         {
         }
@@ -57,8 +57,8 @@ namespace main_
         , private services::SesameSecured::Storage<MessageSize>
         , public EchoOnSesameSecuredSymmetricKey
     {
-        WithMessageSize(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, services::AesGcmEncryptors& encryptors, hal::BufferedSerialCommunication& serialCommunication, const services::SesameSecured::KeyMaterial& keyMaterial = {}, services::SesameInitializer& initializer = services::immediatelyGranted)
-            : EchoOnSesameSecuredSymmetricKey(randomDataGenerator, serializerFactory, echoErrorPolicy, static_cast<Sesame::StorageBase&>(*this), static_cast<services::SesameSecured::StorageBase&>(*this), encryptors, serialCommunication, keyMaterial, initializer)
+        WithMessageSize(hal::SynchronousRandomDataGenerator& randomDataGenerator, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, services::AesGcmEncryptors& encryptors, hal::BufferedSerialCommunication& serialCommunication, const services::SesameSecured::KeyMaterial& keyMaterial = {}, services::SesameInitializer& initializer = services::immediatelyGranted)
+            : EchoOnSesameSecuredSymmetricKey(randomDataGenerator, redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, static_cast<Sesame::StorageBase&>(*this), static_cast<services::SesameSecured::StorageBase&>(*this), encryptors, serialCommunication, keyMaterial, initializer)
         {
         }
 
@@ -73,9 +73,9 @@ namespace main_
         : private services::SesameSecuredMbedTlsEncryptors
         , public EchoOnSesameSecuredSymmetricKey::WithMessageSize<MessageSize, SplitBuffers>
     {
-        WithCryptoMbedTls(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& serializerFactory, const services::SesameSecured::KeyMaterial& keyMaterial,
+        WithCryptoMbedTls(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::SesameSecured::KeyMaterial& keyMaterial,
             hal::SynchronousRandomDataGenerator& randomDataGenerator, const services::EchoErrorPolicy& echoErrorPolicy = services::echoErrorPolicyAbortOnMessageFormatError, services::SesameInitializer& initializer = services::immediatelyGranted)
-            : EchoOnSesameSecuredSymmetricKey::WithMessageSize<MessageSize, SplitBuffers>(randomDataGenerator, serializerFactory, echoErrorPolicy, static_cast<services::AesGcmEncryptors&>(*this), serialCommunication, keyMaterial, initializer)
+            : EchoOnSesameSecuredSymmetricKey::WithMessageSize<MessageSize, SplitBuffers>(randomDataGenerator, redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, static_cast<services::AesGcmEncryptors&>(*this), serialCommunication, keyMaterial, initializer)
         {}
     };
 #endif
@@ -84,8 +84,8 @@ namespace main_
         : EchoOnSesameSecured
     {
         template<class... Args>
-        EchoOnSesameSecuredDiffieHellman(const services::EchoPolicyDiffieHellman::Crypto& crypto, services::MethodSerializerFactory& serializerFactory, const services::EchoErrorPolicy& echoErrorPolicy, Args&&... sesameSecuredArgs)
-            : EchoOnSesameSecured(serializerFactory, echoErrorPolicy, std::forward<Args>(sesameSecuredArgs)...)
+        EchoOnSesameSecuredDiffieHellman(const services::EchoPolicyDiffieHellman::Crypto& crypto, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing, const services::EchoErrorPolicy& echoErrorPolicy, Args&&... sesameSecuredArgs)
+            : EchoOnSesameSecured(redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy, std::forward<Args>(sesameSecuredArgs)...)
             , policy(crypto, echo, echo, sesameSecured.secured)
         {
         }
@@ -104,10 +104,10 @@ namespace main_
         , public EchoOnSesameSecuredDiffieHellman
     {
         template<class... CryptoArgs>
-        WithCryptoAndMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& serializerFactory,
+        WithCryptoAndMessageSize(hal::BufferedSerialCommunication& serialCommunication, services::MethodSerializerFactory& redSerializerFactory, services::MethodSerializerFactory& blueSerializerFactory, const services::EchoChannelRouting& routing,
             const services::EchoErrorPolicy& echoErrorPolicy, services::SesameInitializer& initializer, CryptoArgs&&... cryptoArgs)
             : CryptoType(std::forward<CryptoArgs>(cryptoArgs)...)
-            , EchoOnSesameSecuredDiffieHellman(static_cast<const services::EchoPolicyDiffieHellman::Crypto&>(*this), serializerFactory, echoErrorPolicy,
+            , EchoOnSesameSecuredDiffieHellman(static_cast<const services::EchoPolicyDiffieHellman::Crypto&>(*this), redSerializerFactory, blueSerializerFactory, routing, echoErrorPolicy,
                   static_cast<Sesame::StorageBase&>(*this), static_cast<services::SesameSecured::StorageBase&>(*this), static_cast<const services::EchoPolicyDiffieHellman::Crypto&>(*this).encryptors, serialCommunication, services::SesameSecured::KeyMaterial{}, initializer)
         {
         }

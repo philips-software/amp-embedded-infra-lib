@@ -3,10 +3,12 @@
 #include "infra/stream/ByteOutputStream.hpp"
 #include "infra/stream/StdVectorOutputStream.hpp"
 #include "infra/util/SharedPtr.hpp"
+#include "protobuf/echo/Echo.hpp"
 #include "protobuf/echo/EchoOnStreams.hpp"
 #include "protobuf/echo/Serialization.hpp"
 #include "protobuf/echo/test_doubles/DeferredSendEchoPolicy.hpp"
 #include "protobuf/echo/test_doubles/EchoMock.hpp"
+#include "protobuf/echo/test_doubles/EchoSingleLoopback.hpp"
 #include "protobuf/echo/test_doubles/ServiceStub.hpp"
 #include "gmock/gmock.h"
 
@@ -19,15 +21,15 @@ namespace services
         using EchoOnStreams::EchoOnStreams;
 
         MOCK_METHOD(infra::SharedPtr<MethodSerializer>, GrantSend, (ServiceProxy & proxy), (override));
-        MOCK_METHOD(infra::SharedPtr<MethodDeserializer>, StartingMethod, (uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer), (override));
-        MOCK_METHOD(void, RequestSendStream, (std::size_t size), (override));
-        MOCK_METHOD(void, MethodContents, (infra::SharedPtr<infra::StreamReaderWithRewinding> && reader), (override));
-        MOCK_METHOD(void, ReleaseDeserializer, (), (override));
+        MOCK_METHOD(infra::SharedPtr<MethodDeserializer>, StartingMethod, (EchoChannel channel, uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer), (override));
+        MOCK_METHOD(void, RequestSendStream, (std::size_t size, EchoChannel channel), (override));
+        MOCK_METHOD(void, MethodContents, (EchoChannel channel, infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader), (override));
+        MOCK_METHOD(void, ReleaseDeserializer, (EchoChannel channel), (override));
 
         using EchoOnStreams::DataReceived;
         using EchoOnStreams::Initialized;
-        using EchoOnStreams::ReleaseReader;
         using EchoOnStreams::Reset;
+        using EchoOnStreams::ResetReading;
         using EchoOnStreams::SendStreamAvailable;
 
         infra::SharedPtr<MethodSerializer> InheritedGrantSend(ServiceProxy& proxy)
@@ -64,7 +66,7 @@ public:
 
 TEST_F(EchoOnStreamsTest, send_method_without_parameter)
 {
-    EXPECT_CALL(echo, RequestSendStream(services::ServiceStubProxy::maxMessageSize + 2 * 10));
+    EXPECT_CALL(echo, RequestSendStream(services::ServiceStubProxy::maxMessageSize + 2 * 10, services::EchoChannel::red));
     serviceProxy.RequestSend([this]()
         {
             serviceProxy.MethodNoParameter();
@@ -82,7 +84,7 @@ TEST_F(EchoOnStreamsTest, send_repeated_messages_split_over_two_streams)
 {
     const std::array<services::Message, 4> messages{ 5, 6, 7, 8 };
 
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this, &messages]()
         {
             serviceProxy.MethodRepeatedMessage(infra::MakeRange(messages));
@@ -92,7 +94,7 @@ TEST_F(EchoOnStreamsTest, send_repeated_messages_split_over_two_streams)
         {
             return echo.InheritedGrantSend(proxy);
         }));
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     std::array<uint8_t, 7> firstPart{};
     infra::SharedOptional<infra::ByteOutputStreamWriter> firstWriter;
     echo.SendStreamAvailable(firstWriter.Emplace(infra::MakeRange(firstPart)));
@@ -105,14 +107,33 @@ TEST_F(EchoOnStreamsTest, send_repeated_messages_split_over_two_streams)
 TEST_F(EchoOnStreamsTest, ReleaseReader_with_data_in_buffer)
 {
     std::array<uint8_t, 64> data{ 1, (1 << 3) | 2, 64 };
-    EXPECT_CALL(echo, StartingMethod(1, 1, testing::_)).WillOnce(testing::Invoke([](uint32_t serviceId, uint32_t methodId, infra::SharedPtr<services::MethodDeserializer>&& deserializer)
+    EXPECT_CALL(echo, StartingMethod(services::EchoChannel::red, 1, 1, testing::_)).WillOnce(testing::Invoke([](services::EchoChannel channel, uint32_t serviceId, uint32_t methodId, infra::SharedPtr<services::MethodDeserializer>&& deserializer)
         {
             return std::move(deserializer);
         }));
-    EXPECT_CALL(echo, MethodContents(testing::_));
+    EXPECT_CALL(echo, MethodContents(services::EchoChannel::red, testing::_));
     echo.DataReceived(reader.Emplace(infra::MakeRange(data)));
 
-    echo.ReleaseReader();
+    echo.ResetReading();
+}
+
+TEST(EchoSingleLoopbackTest, blue_request_uses_blue_send_stream)
+{
+    using Routes = services::EchoChannelRoutes<services::EchoChannelServices<services::EchoChannel::blue, services::ServiceStub, services::ServiceStubProxy>>;
+    Routes::Routing routing;
+    Routes::RedSerializerFactory redSerializerFactory;
+    Routes::BlueSerializerFactory blueSerializerFactory;
+    application::EchoSingleLoopback echo{ redSerializerFactory, blueSerializerFactory, routing };
+    services::ServiceStub service{ echo };
+    services::ServiceStubProxy serviceProxy{ echo };
+
+    EXPECT_THAT(service.Channel(), testing::Eq(services::EchoChannel::blue));
+    EXPECT_THAT(serviceProxy.Channel(), testing::Eq(services::EchoChannel::blue));
+
+    serviceProxy.RequestSend([&serviceProxy]()
+        {
+            serviceProxy.MethodNoParameter();
+        });
 }
 
 TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
@@ -131,7 +152,7 @@ TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
 
     infra::SharedPtr<services::MethodSerializer> serializer = infra::MakeSharedOnHeap<PartlySentSerializer>();
 
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this, &serializer]()
         {
             serviceProxy.SetSerializer(serializer);
@@ -143,7 +164,7 @@ TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
         {
             return echo.InheritedGrantSend(proxy);
         }));
-    EXPECT_CALL(echo, RequestSendStream(testing::_)); // partlySent triggers a stream request for the continuation
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     echo.SendStreamAvailable(writer.Emplace(data));
 
     // Reset() must not crash even though sendingProxy != nullptr but onGranted == nullptr.
@@ -155,7 +176,7 @@ TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
 
 TEST_F(EchoOnStreamsTest, send_is_operational_after_reset)
 {
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this]()
         {
             serviceProxy.MethodNoParameter();
@@ -163,7 +184,7 @@ TEST_F(EchoOnStreamsTest, send_is_operational_after_reset)
 
     echo.Reset();
 
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this]()
         {
             serviceProxy.MethodNoParameter();
@@ -199,7 +220,7 @@ TEST_F(EchoOnStreamsTest, cancel_of_request_not_deferred_by_policy_is_handled_by
 {
     echo.SetPolicy(policy);
 
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this]()
         {
             serviceProxy.MethodNoParameter();
@@ -216,7 +237,7 @@ TEST_F(EchoOnStreamsTest, cancel_of_queued_request_not_deferred_by_policy_is_han
     echo.SetPolicy(policy);
     services::ServiceStubProxy otherServiceProxy{ echo };
 
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this]()
         {
             serviceProxy.MethodNoParameter();
@@ -241,7 +262,7 @@ TEST_F(EchoOnStreamsTest, cancel_of_requests_tracked_by_echo_does_not_consult_po
     echo.SetPolicy(policyMock);
     services::ServiceStubProxy otherServiceProxy{ echo };
 
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this]()
         {
             serviceProxy.MethodNoParameter();
@@ -260,7 +281,7 @@ TEST_F(EchoOnStreamsTest, cancel_of_request_deferred_by_policy_while_other_proxy
     echo.SetPolicy(policy);
     services::ServiceStubProxy deferredServiceProxy{ echo };
 
-    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    EXPECT_CALL(echo, RequestSendStream(testing::_, services::EchoChannel::red));
     serviceProxy.RequestSend([this]()
         {
             serviceProxy.MethodNoParameter();
