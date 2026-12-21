@@ -1,10 +1,19 @@
 #include "services/util/SesameCryptoMbedTls.hpp"
 #include "infra/util/ReallyAssert.hpp"
 #include "mbedtls/ecdsa.h"
-#include "mbedtls/hmac_drbg.h"
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
+#include "mbedtls/version.h"
 #include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+#if !defined(MBEDTLS_HMAC_DRBG_C)
+#error "HmacDrbgSha256MbedTls requires MBEDTLS_HMAC_DRBG_C"
+#endif
+#include "mbedtls/private/hmac_drbg.h"
+#else
+#include "mbedtls/hmac_drbg.h"
+#endif
 
 namespace services
 {
