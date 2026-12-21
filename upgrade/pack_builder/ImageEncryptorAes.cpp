@@ -53,11 +53,18 @@ namespace application
 
         std::vector<uint8_t> decrypted(encrypted.begin() + blockLength, encrypted.end());
         infra::ByteRange data(decrypted.data(), decrypted.data() + decrypted.size());
+        AES128_Context context;
+        if (!data.empty())
+        {
+            if (key.size() < blockLength)
+                return false;
+            AES128_init(&context, key.begin());
+        }
         while (!data.empty())
         {
             if (currentStreamBlockOffset == currentStreamBlock.size())
             {
-                AES128_ECB_encrypt(counter.data(), key.begin(), currentStreamBlock.data());
+                AES128_ECB_encrypt_context(&context, counter.data(), currentStreamBlock.data());
                 currentStreamBlockOffset = 0;
 
                 for (std::size_t i = counter.size(); i != 0; --i)
