@@ -1,6 +1,7 @@
 #include "hal/interfaces/test_doubles/FlashMock.hpp"
 #include "infra/util/test_helper/MockCallback.hpp"
 #include "infra/util/test_helper/MockHelpers.hpp"
+#include "protobuf/echo/EchoOnStreams.hpp"
 #include "protobuf/echo/test_doubles/EchoMock.hpp"
 #include "protobuf/echo/test_doubles/EchoSingleLoopback.hpp"
 #include "services/util/FlashEcho.hpp"
@@ -8,6 +9,18 @@
 
 namespace
 {
+    class EchoOnStreamsWithoutSendStream
+        : public services::EchoOnStreams
+    {
+    public:
+        using services::EchoOnStreams::EchoOnStreams;
+        using services::EchoOnStreams::Reset;
+
+    protected:
+        void RequestSendStream(std::size_t size) override
+        {}
+    };
+
     class FlashMock
         : public flash::Flash
     {
@@ -623,4 +636,28 @@ TEST_F(FlashEchoWithEchoMockTest, stop_during_request_send_cancels_request_calls
         EXPECT_CALL(onStopped, callback());
         Stop();
     }
+}
+
+class FlashEchoWithEchoOnStreamsTest
+    : public testing::Test
+{
+public:
+    services::MethodSerializerFactory::OnHeap serializerFactory;
+    EchoOnStreamsWithoutSendStream echo{ serializerFactory };
+    testing::StrictMock<hal::CleanFlashMock> delegate;
+    services::FlashEcho flash{ echo, delegate };
+
+    infra::Function<void()> onDone;
+};
+
+TEST_F(FlashEchoWithEchoOnStreamsTest, stop_after_echo_reset_cancelled_pending_response_does_not_cancel_again)
+{
+    EXPECT_CALL(delegate, ReadBuffer(testing::_, 1234, testing::_)).WillOnce(testing::SaveArg<2>(&onDone));
+    flash.Read(1234, 4);
+    onDone();
+
+    echo.Reset();
+
+    infra::VerifyingFunction<void()> onStopped;
+    flash.Stop(onStopped);
 }
