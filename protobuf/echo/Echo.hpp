@@ -39,6 +39,7 @@ namespace services
         virtual void RequestSend(infra::Function<void()> onGranted, uint32_t requestedSize);
         virtual infra::SharedPtr<MethodSerializer> GrantSend();
         void CancelRequestSend();
+        bool PendingRequestSend() const;
         uint32_t MaxMessageSize() const;
         uint32_t CurrentRequestedSize() const;
         void SetSerializer(const infra::SharedPtr<MethodSerializer>& serializer);
@@ -68,13 +69,27 @@ namespace services
         virtual void CancelRequestSend(ServiceProxy& proxy);
     };
 
+    class EchoSendRequests
+    {
+    protected:
+        ~EchoSendRequests() = default;
+
+        static void ForwardRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy);
+        static void ForwardCancelRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy);
+
+    private:
+        friend class ServiceProxy;
+
+        virtual void RequestSend(ServiceProxy& serviceProxy) = 0;
+        virtual void CancelRequestSend(ServiceProxy& serviceProxy) = 0;
+    };
+
     class Echo
         : public infra::Subject<Service>
+        , public EchoSendRequests
     {
     public:
-        virtual void RequestSend(ServiceProxy& serviceProxy) = 0;
         virtual void ServiceDone() = 0;
-        virtual void CancelRequestSend(ServiceProxy& serviceProxy) = 0;
         virtual services::MethodSerializerFactory& SerializerFactory() = 0;
         virtual void SetPolicy(EchoPolicy& policy) = 0;
     };

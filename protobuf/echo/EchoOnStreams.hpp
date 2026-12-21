@@ -27,9 +27,7 @@ namespace services
 
         // Implementation of Echo
         void SetPolicy(EchoPolicy& policy) override;
-        void RequestSend(ServiceProxy& serviceProxy) override;
         void ServiceDone() override;
-        void CancelRequestSend(ServiceProxy& serviceProxy) override;
         services::MethodSerializerFactory& SerializerFactory() override;
 
     protected:
@@ -47,6 +45,10 @@ namespace services
         virtual void ResetReading();
 
     private:
+        // Implementation of EchoSendRequests
+        void RequestSend(ServiceProxy& serviceProxy) override;
+        void CancelRequestSend(ServiceProxy& serviceProxy) override;
+
         void TryGrantSend();
 
         void StreamWriterDone();
