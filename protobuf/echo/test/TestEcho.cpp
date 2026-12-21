@@ -85,6 +85,6 @@ TEST_F(EchoTest, cancel_and_retry_request_send_succeeds)
     EXPECT_FALSE(granted);
 
     // Grant it to verify the new callback fires
-    serviceProxy.GrantSend();
+    echo.GrantSendTo(serviceProxy);
     EXPECT_TRUE(granted);
 }

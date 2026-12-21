@@ -476,7 +476,7 @@ namespace application
         infra::EventDispatcher::Instance().Schedule([this, &serviceProxy]()
             {
                 policy->GrantingSend(serviceProxy);
-                auto serializer = serviceProxy.GrantSend(); // GrantSend may result in new requests being made, so execute this whole sequence on the event dispatcher
+                auto serializer = GrantSendTo(serviceProxy); // GrantSendTo may result in new requests being made, so execute this whole sequence on the event dispatcher
                 std::vector<uint8_t> data;
                 infra::SharedOptional<infra::StdVectorOutputStreamWriter> writer;
                 auto partlySent = serializer->Serialize(writer.Emplace(data));

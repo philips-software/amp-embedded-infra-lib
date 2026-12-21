@@ -10,6 +10,7 @@
 namespace services
 {
     class Echo;
+    class EchoSendRequests;
     class Service;
     class ServiceProxy;
 
@@ -37,7 +38,6 @@ namespace services
         Echo& Rpc();
         virtual void RequestSend(infra::Function<void()> onGranted);
         virtual void RequestSend(infra::Function<void()> onGranted, uint32_t requestedSize);
-        virtual infra::SharedPtr<MethodSerializer> GrantSend();
         void CancelRequestSend();
         bool PendingRequestSend() const;
         uint32_t MaxMessageSize() const;
@@ -46,6 +46,11 @@ namespace services
 
     protected:
         virtual ~ServiceProxy();
+
+    private:
+        friend class EchoSendRequests;
+
+        infra::SharedPtr<MethodSerializer> GrantSend();
 
     private:
         Echo& echo;
@@ -76,6 +81,7 @@ namespace services
 
         static void ForwardRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy);
         static void ForwardCancelRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy);
+        static infra::SharedPtr<MethodSerializer> GrantSendTo(ServiceProxy& serviceProxy);
 
     private:
         friend class ServiceProxy;

@@ -102,4 +102,9 @@ namespace services
     {
         echo.CancelRequestSend(serviceProxy);
     }
+
+    infra::SharedPtr<MethodSerializer> EchoSendRequests::GrantSendTo(ServiceProxy& serviceProxy)
+    {
+        return serviceProxy.GrantSend();
+    }
 }

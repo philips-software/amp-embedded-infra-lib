@@ -161,7 +161,7 @@ namespace services
 
     infra::SharedPtr<MethodSerializer> EchoOnStreams::GrantSend(ServiceProxy& proxy)
     {
-        return proxy.GrantSend();
+        return GrantSendTo(proxy);
     }
 
     infra::SharedPtr<MethodDeserializer> EchoOnStreams::StartingMethod(uint32_t serviceId, uint32_t methodId, infra::SharedPtr<MethodDeserializer>&& deserializer)
