@@ -8,7 +8,7 @@ option java_outer_classname = "NetworkProto";
 
 message IpConfig
 {
-    bool usesDhcp = 1;      // Whether the address configuration is obtained automatically via DHCP instead of the static values.
+    bool usesDhcp = 1;      // Whether the address configuration should be obtained automatically via DHCP instead of the static values.
     fixed32 ipAddress = 2;  // The static IPv4 address, encoded as a 32-bit value.
     fixed32 netmask = 3;    // The static IPv4 subnet mask, encoded as a 32-bit value.
     fixed32 gateway = 4;    // The IPv4 address of the default gateway, encoded as a 32-bit value.
