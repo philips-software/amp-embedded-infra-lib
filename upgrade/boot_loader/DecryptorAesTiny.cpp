@@ -1,4 +1,5 @@
 #include "upgrade/boot_loader/DecryptorAesTiny.hpp"
+#include "infra/util/ReallyAssert.hpp"
 
 extern "C"
 {
@@ -11,7 +12,8 @@ namespace application
         : currentStreamBlock()
         , counter()
     {
-        AES128_ECB_encrypt(counter.data(), key.begin(), currentStreamBlock.data()); // Dummy encryption to trigger key expansion
+        really_assert(key.size() == blockLength);
+        AES128_init(&context, key.begin());
     }
 
     infra::ByteRange DecryptorAesTiny::StateBuffer()
@@ -30,7 +32,7 @@ namespace application
         {
             if (currentStreamBlockOffset == 0)
             {
-                AES128_ECB_encrypt(counter.data(), nullptr, currentStreamBlock.data());
+                AES128_ECB_encrypt_context(&context, counter.data(), currentStreamBlock.data());
                 IncreaseCounter();
             }
 

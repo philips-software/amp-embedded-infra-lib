@@ -10,6 +10,7 @@ target_include_directories(crypto.tiny_aes128 PUBLIC
 target_sources(crypto.tiny_aes128 PRIVATE
     TinyAes.c
     TinyAes.h
+    TinyAesContext.h
 )
 
 emil_exclude_from_clang_format(crypto.tiny_aes128)
