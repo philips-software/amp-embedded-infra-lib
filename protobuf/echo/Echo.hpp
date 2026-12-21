@@ -76,7 +76,6 @@ namespace services
         virtual void RequestSend(ServiceProxy& serviceProxy) = 0;
         virtual void ServiceDone() = 0;
         virtual void CancelRequestSend(ServiceProxy& serviceProxy) = 0;
-        // True from ServiceProxy::RequestSend until the request is granted or cancelled, including while the EchoPolicy defers it
         virtual bool PendingRequestSend(const ServiceProxy& serviceProxy) const = 0;
         virtual services::MethodSerializerFactory& SerializerFactory() = 0;
         virtual void SetPolicy(EchoPolicy& policy) = 0;
