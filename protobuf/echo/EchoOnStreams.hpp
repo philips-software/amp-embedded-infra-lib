@@ -88,6 +88,7 @@ namespace services
 
         infra::IntrusiveList<ServiceProxy> sendRequesters;
         ServiceProxy* sendingProxy = nullptr;
+        bool sendingProxyGranted = false;
         std::size_t sendingProxySize = 0;
         infra::NotifyingSharedOptional<CountingSentWriter> countingSentWriter{ [this]()
             {

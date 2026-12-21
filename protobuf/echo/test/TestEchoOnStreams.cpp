@@ -331,6 +331,44 @@ TEST_F(EchoOnStreamsTest, granted_request_is_not_pending_while_partly_sent)
     EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
 }
 
+TEST_F(EchoOnStreamsTest, request_is_not_pending_while_being_granted)
+{
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
+            serviceProxy.MethodNoParameter();
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    echo.SendStreamAvailable(writer.Emplace(data));
+}
+
+TEST_F(EchoOnStreamsTest, request_made_while_being_granted_is_pending)
+{
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            serviceProxy.MethodNoParameter();
+            serviceProxy.RequestSend([this]()
+                {
+                    serviceProxy.MethodNoParameter();
+                });
+            EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsTrue());
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    echo.SendStreamAvailable(writer.Emplace(data));
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsTrue());
+}
+
 TEST_F(EchoOnStreamsTest, request_deferred_by_policy_is_pending_until_cancelled)
 {
     echo.SetPolicy(policy);

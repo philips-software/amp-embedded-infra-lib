@@ -97,7 +97,7 @@ namespace services
     bool EchoOnStreams::PendingRequestSend(const ServiceProxy& serviceProxy) const
     {
         return sendRequesters.has_element(serviceProxy) ||
-               (&serviceProxy == sendingProxy && methodSerializer == nullptr) ||
+               (&serviceProxy == sendingProxy && !sendingProxyGranted) ||
                policy->PendingRequestSend(serviceProxy);
     }
 
@@ -158,6 +158,7 @@ namespace services
         if (!skipNextStream && sendingProxy == nullptr && !sendRequesters.empty())
         {
             sendingProxy = &sendRequesters.front();
+            sendingProxyGranted = false;
             sendingProxySize = sendingProxy->CurrentRequestedSize()                              // payload
                                + 2 * infra::MaxVarIntSize(std::numeric_limits<uint64_t>::max()); // echo framing overhead (service and method id)
 
@@ -187,6 +188,8 @@ namespace services
         {
             if (methodSerializer == nullptr)
             {
+                // Set before GrantSend, because onGranted may query PendingRequestSend
+                sendingProxyGranted = true;
                 methodSerializer = GrantSend(*sendingProxy);
                 policy->GrantingSend(*sendingProxy);
             }
