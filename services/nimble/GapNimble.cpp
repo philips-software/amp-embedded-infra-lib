@@ -330,7 +330,7 @@ namespace services
                 ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
                 break;
             default:
-                LOG_AND_ABORT("Unsupported IoCapabilities: " << static_cast<int>(caps));
+                LOG_AND_ABORT("Unsupported IoCapabilities: %d", static_cast<int>(caps));
                 break;
         }
     }
