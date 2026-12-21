@@ -329,6 +329,9 @@ TEST_F(EchoOnStreamsTest, granted_request_is_not_pending_while_partly_sent)
     echo.SendStreamAvailable(writer.Emplace(data));
 
     EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
+
+    // End the partly sent request while serviceProxy is alive; the fixture destroys serviceProxy before echo
+    echo.Reset();
 }
 
 TEST_F(EchoOnStreamsTest, request_is_not_pending_while_being_granted)
