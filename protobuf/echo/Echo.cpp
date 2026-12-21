@@ -55,9 +55,9 @@ namespace services
         echo.CancelRequestSend(*this);
     }
 
-    bool ServiceProxy::IsRequestSendPending() const
+    bool ServiceProxy::PendingRequestSend() const
     {
-        return echo.IsRequestSendPending(*this);
+        return echo.PendingRequestSend(*this);
     }
 
     uint32_t ServiceProxy::MaxMessageSize() const

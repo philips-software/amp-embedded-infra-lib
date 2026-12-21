@@ -13,7 +13,7 @@ namespace services
         MOCK_METHOD(void, RequestSend, (ServiceProxy & serviceProxy), (override));
         MOCK_METHOD(void, ServiceDone, (), (override));
         MOCK_METHOD(void, CancelRequestSend, (ServiceProxy & serviceProxy), (override));
-        MOCK_METHOD(bool, IsRequestSendPending, (const ServiceProxy& serviceProxy), (const, override));
+        MOCK_METHOD(bool, PendingRequestSend, (const ServiceProxy& serviceProxy), (const, override));
         MOCK_METHOD(services::MethodSerializerFactory&, SerializerFactory, (), (override));
         MOCK_METHOD(void, SetPolicy, (EchoPolicy & policy), (override));
     };

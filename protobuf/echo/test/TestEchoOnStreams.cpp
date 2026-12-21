@@ -287,7 +287,7 @@ TEST_F(EchoOnStreamsTest, cancel_of_request_deferred_by_policy_while_other_proxy
 TEST_F(EchoOnStreamsTest, request_is_pending_until_granted)
 {
     services::ServiceStubProxy otherServiceProxy{ echo };
-    EXPECT_THAT(echo.IsRequestSendPending(serviceProxy), testing::IsFalse());
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
 
     EXPECT_CALL(echo, RequestSendStream(testing::_));
     serviceProxy.RequestSend([this]()
@@ -298,8 +298,8 @@ TEST_F(EchoOnStreamsTest, request_is_pending_until_granted)
         {
             otherServiceProxy.MethodNoParameter();
         });
-    EXPECT_THAT(echo.IsRequestSendPending(serviceProxy), testing::IsTrue());
-    EXPECT_THAT(echo.IsRequestSendPending(otherServiceProxy), testing::IsTrue());
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsTrue());
+    EXPECT_THAT(echo.PendingRequestSend(otherServiceProxy), testing::IsTrue());
 
     EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
         {
@@ -307,8 +307,8 @@ TEST_F(EchoOnStreamsTest, request_is_pending_until_granted)
         }));
     EXPECT_CALL(echo, RequestSendStream(testing::_));
     echo.SendStreamAvailable(writer.Emplace(data));
-    EXPECT_THAT(echo.IsRequestSendPending(serviceProxy), testing::IsFalse());
-    EXPECT_THAT(echo.IsRequestSendPending(otherServiceProxy), testing::IsTrue());
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
+    EXPECT_THAT(echo.PendingRequestSend(otherServiceProxy), testing::IsTrue());
 }
 
 TEST_F(EchoOnStreamsTest, granted_request_is_not_pending_while_partly_sent)
@@ -328,7 +328,7 @@ TEST_F(EchoOnStreamsTest, granted_request_is_not_pending_while_partly_sent)
     EXPECT_CALL(echo, RequestSendStream(testing::_));
     echo.SendStreamAvailable(writer.Emplace(data));
 
-    EXPECT_THAT(echo.IsRequestSendPending(serviceProxy), testing::IsFalse());
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
 }
 
 TEST_F(EchoOnStreamsTest, request_deferred_by_policy_is_pending_until_cancelled)
@@ -340,10 +340,10 @@ TEST_F(EchoOnStreamsTest, request_deferred_by_policy_is_pending_until_cancelled)
         {
             serviceProxy.MethodNoParameter();
         });
-    EXPECT_THAT(echo.IsRequestSendPending(serviceProxy), testing::IsTrue());
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsTrue());
 
     serviceProxy.CancelRequestSend();
-    EXPECT_THAT(echo.IsRequestSendPending(serviceProxy), testing::IsFalse());
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
 }
 
 TEST_F(EchoOnStreamsTest, requests_cancelled_by_reset_are_not_pending)
@@ -362,6 +362,6 @@ TEST_F(EchoOnStreamsTest, requests_cancelled_by_reset_are_not_pending)
 
     echo.Reset();
 
-    EXPECT_THAT(echo.IsRequestSendPending(serviceProxy), testing::IsFalse());
-    EXPECT_THAT(echo.IsRequestSendPending(otherServiceProxy), testing::IsFalse());
+    EXPECT_THAT(echo.PendingRequestSend(serviceProxy), testing::IsFalse());
+    EXPECT_THAT(echo.PendingRequestSend(otherServiceProxy), testing::IsFalse());
 }

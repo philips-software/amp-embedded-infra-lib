@@ -18,7 +18,7 @@ namespace services
         {
             // Echo::Reset() may already have cancelled the response request without notifying FlashEcho.
             // FlashEcho completes the method here without waiting for the response callback.
-            if (flashResult.IsRequestSendPending())
+            if (flashResult.PendingRequestSend())
                 flashResult.CancelRequestSend();
             busyWithResponse = false;
             MethodDone();

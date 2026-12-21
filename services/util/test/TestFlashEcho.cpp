@@ -631,7 +631,7 @@ TEST_F(FlashEchoWithEchoMockTest, stop_during_request_send_cancels_request_calls
 
     {
         testing::InSequence sequence;
-        EXPECT_CALL(echo, IsRequestSendPending(testing::_)).WillOnce(testing::Return(true));
+        EXPECT_CALL(echo, PendingRequestSend(testing::_)).WillOnce(testing::Return(true));
         EXPECT_CALL(echo, CancelRequestSend(testing::_));
         EXPECT_CALL(echo, ServiceDone());
         EXPECT_CALL(onStopped, callback());

@@ -21,12 +21,12 @@ Keep this file current: when a change or review settles an Echo rule that the co
 ### Echo can cancel requests without telling the owner
 
 - `EchoOnStreams::Reset()` cancels every queued and sending request through `ServiceProxy::CancelRequestSend()`. Resetting a secured policy cancels the requests it deferred in the same way. The service that owns the proxy is not notified.
-- A service flag such as `busyWithResponse` therefore only means "this service requested a send". It does not prove the request is still pending. Before cancelling during stop or cleanup, ask Echo with `ServiceProxy::IsRequestSendPending()`.
+- A service flag such as `busyWithResponse` therefore only means "this service requested a send". It does not prove the request is still pending. Before cancelling during stop or cleanup, ask Echo with `ServiceProxy::PendingRequestSend()`.
 - An owner that reinitializes a link may reset Echo before it stops its services, for example to stop reading stale input right away. Services must tolerate their request having been cancelled by that reset.
 
 ### Echo implementations
 
-- `Echo::IsRequestSendPending(proxy)` and `Echo::CancelRequestSend(proxy)` must agree: a request that is reported pending can be cancelled, including one deferred by the policy (consult `EchoPolicy::PendingRequestSend`).
+- `Echo::PendingRequestSend(proxy)` and `Echo::CancelRequestSend(proxy)` must agree: a request that is reported pending can be cancelled, including one deferred by the policy (consult `EchoPolicy::PendingRequestSend`).
 - A new pure virtual on `Echo` must be implemented in every implementation: `EchoOnStreams`, `services::Console`, and `EchoMock`. Downstream decorators must forward it.
 
 ### Stop(onDone) contract for services

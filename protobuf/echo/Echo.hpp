@@ -39,7 +39,7 @@ namespace services
         virtual void RequestSend(infra::Function<void()> onGranted, uint32_t requestedSize);
         virtual infra::SharedPtr<MethodSerializer> GrantSend();
         void CancelRequestSend();
-        bool IsRequestSendPending() const;
+        bool PendingRequestSend() const;
         uint32_t MaxMessageSize() const;
         uint32_t CurrentRequestedSize() const;
         void SetSerializer(const infra::SharedPtr<MethodSerializer>& serializer);
@@ -77,7 +77,7 @@ namespace services
         virtual void ServiceDone() = 0;
         virtual void CancelRequestSend(ServiceProxy& serviceProxy) = 0;
         // True from ServiceProxy::RequestSend until the request is granted or cancelled, including while the EchoPolicy defers it
-        virtual bool IsRequestSendPending(const ServiceProxy& serviceProxy) const = 0;
+        virtual bool PendingRequestSend(const ServiceProxy& serviceProxy) const = 0;
         virtual services::MethodSerializerFactory& SerializerFactory() = 0;
         virtual void SetPolicy(EchoPolicy& policy) = 0;
     };

@@ -496,7 +496,7 @@ namespace application
         LOG_AND_ABORT_NOT_IMPLEMENTED();
     }
 
-    bool Console::IsRequestSendPending(const services::ServiceProxy& serviceProxy) const
+    bool Console::PendingRequestSend(const services::ServiceProxy& serviceProxy) const
     {
         LOG_AND_ABORT_NOT_IMPLEMENTED();
     }
