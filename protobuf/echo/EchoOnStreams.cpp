@@ -96,7 +96,9 @@ namespace services
 
     bool EchoOnStreams::PendingRequestSend(const ServiceProxy& serviceProxy) const
     {
-        return sendRequesters.has_element(serviceProxy) || (&serviceProxy == sendingProxy && methodSerializer == nullptr) || policy->PendingRequestSend(serviceProxy);
+        return sendRequesters.has_element(serviceProxy) ||
+               (&serviceProxy == sendingProxy && methodSerializer == nullptr) ||
+               policy->PendingRequestSend(serviceProxy);
     }
 
     services::MethodSerializerFactory& EchoOnStreams::SerializerFactory()
