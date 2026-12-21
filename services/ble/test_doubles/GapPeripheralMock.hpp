@@ -10,7 +10,7 @@ namespace services
         : public GapPeripheral
     {
     public:
-        MOCK_METHOD(GapAddress, GetAddress, (), (const));
+        MOCK_METHOD(GapAddress, GetAdvertisingAddress, (), (const));
         MOCK_METHOD(GapAddress, GetIdentityAddress, (), (const));
         MOCK_METHOD(void, SetIdentityAddress, (GapAddress address));
         MOCK_METHOD(void, SetAdvertisementData, (infra::ConstByteRange data));

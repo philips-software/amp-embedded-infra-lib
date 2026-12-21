@@ -25,9 +25,9 @@ namespace infra
         ~SharedOptional();
 
         template<class... Args>
-        SharedPtr<T> Emplace(Args&&... args);
+        [[nodiscard]] SharedPtr<T> Emplace(Args&&... args);
 
-        SharedPtr<T> MakePtr();
+        [[nodiscard]] SharedPtr<T> MakePtr();
 
         bool Allocatable() const;
 
