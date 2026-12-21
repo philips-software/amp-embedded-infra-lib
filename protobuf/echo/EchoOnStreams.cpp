@@ -94,6 +94,11 @@ namespace services
             LOG_AND_ABORT("CancelRequestSend with no pending request");
     }
 
+    bool EchoOnStreams::IsRequestSendPending(const ServiceProxy& serviceProxy) const
+    {
+        return sendRequesters.has_element(serviceProxy) || (&serviceProxy == sendingProxy && methodSerializer == nullptr) || policy->PendingRequestSend(serviceProxy);
+    }
+
     services::MethodSerializerFactory& EchoOnStreams::SerializerFactory()
     {
         return serializerFactory;

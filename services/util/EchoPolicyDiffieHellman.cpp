@@ -90,7 +90,7 @@ namespace services
         }
     }
 
-    bool EchoPolicyDiffieHellman::PendingRequestSend(ServiceProxy& proxy) const
+    bool EchoPolicyDiffieHellman::PendingRequestSend(const ServiceProxy& proxy) const
     {
         return waitingProxies.has_element(proxy);
     }

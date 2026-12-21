@@ -12,7 +12,7 @@ namespace services
             onRequest(proxy);
     }
 
-    bool DeferredSendEchoPolicy::PendingRequestSend(ServiceProxy& proxy) const
+    bool DeferredSendEchoPolicy::PendingRequestSend(const ServiceProxy& proxy) const
     {
         return std::any_of(deferredRequests.begin(), deferredRequests.end(), [&proxy](const DeferredRequest& deferred)
             {

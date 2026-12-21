@@ -68,7 +68,7 @@ namespace services
         }
     }
 
-    bool EchoPolicySymmetricKey::PendingRequestSend(ServiceProxy& proxy) const
+    bool EchoPolicySymmetricKey::PendingRequestSend(const ServiceProxy& proxy) const
     {
         return waitingProxies.has_element(proxy);
     }

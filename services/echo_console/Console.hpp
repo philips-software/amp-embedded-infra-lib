@@ -199,6 +199,7 @@ namespace application
         void RequestSend(services::ServiceProxy& serviceProxy) override;
         void ServiceDone() override;
         void CancelRequestSend(services::ServiceProxy& serviceProxy) override;
+        bool IsRequestSendPending(const services::ServiceProxy& serviceProxy) const override;
         services::MethodSerializerFactory& SerializerFactory() override;
 
     private:

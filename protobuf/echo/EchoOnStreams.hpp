@@ -30,6 +30,7 @@ namespace services
         void RequestSend(ServiceProxy& serviceProxy) override;
         void ServiceDone() override;
         void CancelRequestSend(ServiceProxy& serviceProxy) override;
+        bool IsRequestSendPending(const ServiceProxy& serviceProxy) const override;
         services::MethodSerializerFactory& SerializerFactory() override;
 
     protected:
