@@ -7,7 +7,6 @@
 #include "infra/stream/LimitedOutputStream.hpp"
 #include "infra/util/BoundedList.hpp"
 #include "infra/util/ByteRange.hpp"
-#include "infra/util/InterfaceConnector.hpp"
 #include "infra/util/SharedObjectAllocatorFixedSize.hpp"
 #include "infra/util/SharedOptional.hpp"
 #include "mbedtls/ctr_drbg.h"
@@ -17,6 +16,7 @@
 #include "services/network/Connection.hpp"
 #include "services/network/ConnectionFactoryWithNameResolver.hpp"
 #include "services/network/MbedTlsSession.hpp"
+#include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
 
 namespace services
 {
@@ -342,18 +342,6 @@ namespace services
         ClientConnectionObserverFactoryWithNameResolver* clientConnectionFactory = nullptr;
         infra::IntrusiveList<ClientConnectionObserverFactoryWithNameResolver> waitingConnects;
         infra::BoundedConstString hostname;
-    };
-
-    class MbedTlsAdapter
-        : public infra::InterfaceConnector<MbedTlsAdapter>
-    {
-    public:
-        explicit MbedTlsAdapter(hal::SynchronousRandomDataGenerator& randomDataGenerator);
-
-        hal::SynchronousRandomDataGenerator& RandomDataGenerator() const;
-
-    private:
-        hal::SynchronousRandomDataGenerator& randomDataGenerator;
     };
 }
 
