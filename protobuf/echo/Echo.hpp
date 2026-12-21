@@ -39,6 +39,7 @@ namespace services
         virtual void RequestSend(infra::Function<void()> onGranted, uint32_t requestedSize);
         virtual infra::SharedPtr<MethodSerializer> GrantSend();
         void CancelRequestSend();
+        bool IsRequestSendPending() const;
         uint32_t MaxMessageSize() const;
         uint32_t CurrentRequestedSize() const;
         void SetSerializer(const infra::SharedPtr<MethodSerializer>& serializer);
