@@ -16,6 +16,14 @@ namespace
         using services::EchoOnStreams::EchoOnStreams;
         using services::EchoOnStreams::Reset;
 
+        void ServiceDone() override
+        {
+            serviceDone.callback();
+            services::EchoOnStreams::ServiceDone();
+        }
+
+        testing::StrictMock<infra::MockCallback<void()>> serviceDone;
+
     protected:
         void RequestSendStream(std::size_t size) override
         {}
@@ -646,11 +654,12 @@ public:
     EchoOnStreamsWithoutSendStream echo{ serializerFactory };
     testing::StrictMock<hal::CleanFlashMock> delegate;
     services::FlashEcho flash{ echo, delegate };
+    testing::StrictMock<infra::MockCallback<void()>> onStopped;
 
     infra::Function<void()> onDone;
 };
 
-TEST_F(FlashEchoWithEchoOnStreamsTest, stop_after_echo_reset_cancelled_pending_response_does_not_cancel_again)
+TEST_F(FlashEchoWithEchoOnStreamsTest, stop_after_echo_reset_cancelled_pending_response_calls_method_done_and_on_stopped)
 {
     EXPECT_CALL(delegate, ReadBuffer(testing::_, 1234, testing::_)).WillOnce(testing::SaveArg<2>(&onDone));
     flash.Read(1234, 4);
@@ -658,6 +667,11 @@ TEST_F(FlashEchoWithEchoOnStreamsTest, stop_after_echo_reset_cancelled_pending_r
 
     echo.Reset();
 
-    infra::VerifyingFunction<void()> onStopped;
-    flash.Stop(onStopped);
+    testing::InSequence sequence;
+    EXPECT_CALL(echo.serviceDone, callback());
+    EXPECT_CALL(onStopped, callback());
+    flash.Stop([this]()
+        {
+            onStopped.callback();
+        });
 }

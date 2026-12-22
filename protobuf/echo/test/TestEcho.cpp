@@ -3,6 +3,53 @@
 #include "gmock/gmock.h"
 #include <gtest/gtest.h>
 
+namespace
+{
+    class EchoPolicyWithPendingRequestMock
+        : public services::EchoPolicy
+    {
+    public:
+        MOCK_METHOD(bool, PendingRequestSend, (services::ServiceProxy & proxy), (const, override));
+    };
+
+    class ForwardingEcho
+        : public services::Echo
+    {
+    public:
+        explicit ForwardingEcho(services::Echo& echo)
+            : echo(echo)
+        {}
+
+        void ServiceDone() override
+        {
+            echo.ServiceDone();
+        }
+
+        services::MethodSerializerFactory& SerializerFactory() override
+        {
+            return echo.SerializerFactory();
+        }
+
+        void SetPolicy(services::EchoPolicy& policy) override
+        {
+            echo.SetPolicy(policy);
+        }
+
+    private:
+        void RequestSend(services::ServiceProxy& serviceProxy) override
+        {
+            ForwardRequestSend(echo, serviceProxy);
+        }
+
+        void CancelRequestSend(services::ServiceProxy& serviceProxy) override
+        {
+            ForwardCancelRequestSend(echo, serviceProxy);
+        }
+
+        services::Echo& echo;
+    };
+}
+
 class EchoTest
     : public testing::Test
 {
@@ -44,6 +91,26 @@ TEST_F(EchoTest, default_policy_aborts_on_cancel_request_send)
     EXPECT_DEATH(policy.CancelRequestSend(serviceProxy), "");
 }
 #endif
+
+TEST_F(EchoTest, default_policy_cancels_request_send_that_is_pending)
+{
+    testing::StrictMock<EchoPolicyWithPendingRequestMock> policy;
+
+    EXPECT_CALL(policy, PendingRequestSend(testing::Ref(serviceProxy))).WillOnce(testing::Return(true));
+    policy.CancelRequestSend(serviceProxy);
+}
+
+TEST_F(EchoTest, decorator_forwards_request_and_cancel_to_wrapped_echo)
+{
+    ForwardingEcho forwardingEcho{ echo };
+    services::ServiceStubProxy forwardedProxy{ forwardingEcho };
+
+    EXPECT_CALL(echo, RequestSend(testing::Ref(forwardedProxy)));
+    forwardedProxy.RequestSend([]() {});
+
+    EXPECT_CALL(echo, CancelRequestSend(testing::Ref(forwardedProxy)));
+    forwardedProxy.CancelRequestSend();
+}
 
 TEST_F(EchoTest, cancel_clears_pending_grant_and_notifies_echo)
 {
