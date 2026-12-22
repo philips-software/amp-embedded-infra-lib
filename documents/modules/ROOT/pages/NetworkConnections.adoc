@@ -78,7 +78,9 @@ The bundled dependency currently uses Mbed TLS 3.6.2. The Mbed TLS 4
 behaviour described below is part of the ongoing migration.
 
 With Mbed TLS 4, TLS uses the PSA global random generator rather than the
-per-connection random generator. PSA initialization requires a suitable
+per-connection random generator. Certificate key generation and signing also
+use PSA's global random generator instead of their random-generator argument.
+PSA initialization requires a suitable
 entropy source. On embedded platforms using `EMIL_MBEDTLS_CUSTOM_ENTROPY`,
 construct `MbedTlsAdapter` with a platform generator that supplies full
 entropy in every output byte. Construct it before initializing PSA or

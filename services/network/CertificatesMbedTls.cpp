@@ -7,16 +7,55 @@
 #include "mbedtls/version.h"
 #include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
 
+#if MBEDTLS_VERSION_MAJOR < 4
+#include "mbedtls/rsa.h"
+#endif
+
 #if MBEDTLS_VERSION_MAJOR < 3
 #define MBEDTLS_PRIVATE(member) member
 #endif
 
 namespace
 {
-    infra::ByteRange MakeByteRange(const mbedtls_mpi& number)
+#if MBEDTLS_VERSION_MAJOR >= 4
+    int ExtractExponent(const mbedtls_pk_context& key)
     {
-        return infra::ByteRange(reinterpret_cast<unsigned char*>(number.MBEDTLS_PRIVATE(p)), reinterpret_cast<unsigned char*>(number.MBEDTLS_PRIVATE(p) + number.MBEDTLS_PRIVATE(n)));
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        really_assert(mbedtls_pk_get_psa_attributes(&key, PSA_KEY_USAGE_VERIFY_HASH, &attributes) == 0);
+
+        mbedtls_svc_key_id_t keyId = MBEDTLS_SVC_KEY_ID_INIT;
+        really_assert(mbedtls_pk_import_into_psa(&key, &attributes, &keyId) == 0);
+        psa_reset_key_attributes(&attributes);
+
+        unsigned char publicKey[PSA_EXPORT_PUBLIC_KEY_MAX_SIZE];
+        std::size_t publicKeySize = 0;
+        really_assert(psa_export_public_key(keyId, publicKey, sizeof(publicKey), &publicKeySize) == PSA_SUCCESS);
+        really_assert(psa_destroy_key(keyId) == PSA_SUCCESS);
+
+        unsigned char* position = publicKey;
+        const unsigned char* end = publicKey + publicKeySize;
+        std::size_t length = 0;
+        really_assert(mbedtls_asn1_get_tag(&position, end, &length, MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE) == 0);
+        really_assert(length == static_cast<std::size_t>(end - position));
+        really_assert(mbedtls_asn1_get_tag(&position, end, &length, MBEDTLS_ASN1_INTEGER) == 0);
+        position += length;
+
+        int exponent = 0;
+        really_assert(mbedtls_asn1_get_int(&position, end, &exponent) == 0);
+        really_assert(position == end);
+        return exponent;
     }
+#else
+    int32_t ExtractExponent(const mbedtls_rsa_context& rsaContext)
+    {
+        uint32_t exponent = 0;
+        mbedtls_mpi_write_binary(&rsaContext.MBEDTLS_PRIVATE(E), reinterpret_cast<unsigned char*>(&exponent), sizeof(uint32_t));
+        exponent = (exponent << 16) | (exponent >> 16);
+        exponent = ((exponent & 0x00ff00ff) << 8) | ((exponent & 0xff00ff00) >> 8);
+
+        return exponent;
+    }
+#endif
 
     infra::ConstByteRange MakeConstByteRange(const mbedtls_x509_buf& buffer)
     {
@@ -59,7 +98,8 @@ namespace services
         int result = mbedtls_x509_crt_parse(&ownCertificate, reinterpret_cast<const unsigned char*>(certificate.data()), certificate.size());
         really_assert(result == 0);
 
-#if MBEDTLS_VERSION_MAJOR < 3
+#if MBEDTLS_VERSION_MAJOR < 3 || MBEDTLS_VERSION_MAJOR >= 4
+        static_cast<void>(randomDataGenerator);
         result = mbedtls_pk_parse_key(&privateKey, reinterpret_cast<const unsigned char*>(key.data()), key.size(), nullptr, 0);
 #else
         result = mbedtls_pk_parse_key(&privateKey, reinterpret_cast<const unsigned char*>(key.data()), key.size(), nullptr, 0, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
@@ -72,7 +112,8 @@ namespace services
         int result = mbedtls_x509_crt_parse(&ownCertificate, certificate.begin(), certificate.size());
         really_assert(result == 0);
 
-#if MBEDTLS_VERSION_MAJOR < 3
+#if MBEDTLS_VERSION_MAJOR < 3 || MBEDTLS_VERSION_MAJOR >= 4
+        static_cast<void>(randomDataGenerator);
         result = mbedtls_pk_parse_key(&privateKey, reinterpret_cast<const unsigned char*>(key.begin()), key.size(), nullptr, 0);
 #else
         result = mbedtls_pk_parse_key(&privateKey, key.begin(), key.size(), nullptr, 0, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
@@ -89,6 +130,42 @@ namespace services
 
     void CertificatesMbedTls::GenerateNewKey(hal::SynchronousRandomDataGenerator& randomDataGenerator)
     {
+#if MBEDTLS_VERSION_MAJOR >= 4
+        static_cast<void>(randomDataGenerator);
+        if (mbedtls_pk_get_key_type(&privateKey) != PSA_KEY_TYPE_RSA_KEY_PAIR)
+            return;
+
+        auto keySizeInBits = mbedtls_pk_get_bitlen(&privateKey);
+        auto exponent = ExtractExponent(privateKey);
+
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        psa_set_key_type(&attributes, PSA_KEY_TYPE_RSA_KEY_PAIR);
+        psa_set_key_bits(&attributes, keySizeInBits);
+        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT);
+
+        mbedtls_svc_key_id_t keyId = MBEDTLS_SVC_KEY_ID_INIT;
+        if (exponent == 65537)
+            really_assert(psa_generate_key(&attributes, &keyId) == PSA_SUCCESS);
+        else
+        {
+            // TF-PSA-Crypto 1.3's built-in RSA driver expects big-endian despite its API documentation.
+            unsigned char exponentBytes[] = {
+                static_cast<unsigned char>(exponent >> 24),
+                static_cast<unsigned char>(exponent >> 16),
+                static_cast<unsigned char>(exponent >> 8),
+                static_cast<unsigned char>(exponent)
+            };
+            psa_custom_key_parameters_t custom = PSA_CUSTOM_KEY_PARAMETERS_INIT;
+            really_assert(psa_generate_key_custom(&attributes, &custom, exponentBytes, sizeof(exponentBytes), &keyId) == PSA_SUCCESS);
+        }
+        psa_reset_key_attributes(&attributes);
+
+        mbedtls_pk_free(&privateKey);
+        mbedtls_pk_init(&privateKey);
+        really_assert(mbedtls_pk_copy_from_psa(keyId, &privateKey) == 0);
+        really_assert(psa_destroy_key(keyId) == PSA_SUCCESS);
+        really_assert(ExtractExponent(privateKey) == exponent);
+#else
         if (mbedtls_pk_get_type(&privateKey) != MBEDTLS_PK_RSA)
             return;
 
@@ -100,13 +177,14 @@ namespace services
 
         int result = mbedtls_rsa_gen_key(rsaContext, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator, keySizeInBits, exponent);
         really_assert(result == 0);
+#endif
     }
 
     void CertificatesMbedTls::WritePrivateKey(infra::BoundedString& outputBuffer)
     {
         psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
         really_assert(mbedtls_pk_get_psa_attributes(&privateKey, PSA_KEY_USAGE_SIGN_HASH, &attributes) == 0);
-        really_assert(mbedtls_pk_get_type(&privateKey) == MBEDTLS_PK_RSA);
+        really_assert(psa_get_key_type(&attributes) == PSA_KEY_TYPE_RSA_KEY_PAIR);
 
         mbedtls_svc_key_id_t keyId = MBEDTLS_SVC_KEY_ID_INIT;
         really_assert(mbedtls_pk_import_into_psa(&privateKey, &attributes, &keyId) == 0);
@@ -202,6 +280,9 @@ namespace services
 
 #if MBEDTLS_VERSION_MAJOR < 3
                 auto result = mbedtls_pk_sign(&privateKey, ownCertificate.sig_md, hash, 0, signature, &signatureLength, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
+#elif MBEDTLS_VERSION_MAJOR >= 4
+                static_cast<void>(randomDataGenerator);
+                auto result = mbedtls_pk_sign(&privateKey, ownCertificate.MBEDTLS_PRIVATE(sig_md), hash, 0, signature, sizeof(signature), &signatureLength);
 #else
                 auto result = mbedtls_pk_sign(&privateKey, ownCertificate.MBEDTLS_PRIVATE(sig_md), hash, 0, signature, sizeof(signature), &signatureLength, &MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
 #endif
@@ -225,16 +306,6 @@ namespace services
     void CertificatesMbedTls::UpdateValidToDate()
     {
         ownCertificate.valid_to = unlimitedExpirationDate;
-    }
-
-    int32_t CertificatesMbedTls::ExtractExponent(const mbedtls_rsa_context& rsaContext) const
-    {
-        uint32_t exponent = 0;
-        mbedtls_mpi_write_binary(&rsaContext.MBEDTLS_PRIVATE(E), reinterpret_cast<unsigned char*>(&exponent), sizeof(uint32_t));
-        exponent = (exponent << 16) | (exponent >> 16);
-        exponent = ((exponent & 0x00ff00ff) << 8) | ((exponent & 0xff00ff00) >> 8);
-
-        return exponent;
     }
 
     void CertificatesMbedTls::X509AddAlgorithm(infra::Asn1Formatter& root, const mbedtls_x509_buf& oid) const
