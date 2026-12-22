@@ -17,7 +17,7 @@ namespace
     {
     public:
         explicit ForwardingEcho(services::Echo& echo)
-            : echo(echo)
+            : echo{ echo }
         {}
 
         void ServiceDone() override
