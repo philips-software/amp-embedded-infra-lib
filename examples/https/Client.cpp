@@ -97,11 +97,9 @@ int main(int argc, const char* argv[], const char* env[])
     static services::CertificatesMbedTls certificates;
 
     certificates.AddCertificateAuthority(infra::BoundedConstString(starfieldClass2Ca, sizeof(starfieldClass2Ca)));
-    static services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<10, 2, 2> networkTls(
-        network.ConnectionFactory(), certificates, randomDataGenerator);
-
-    static services::ConnectionFactoryWithNameResolverImpl::WithStorage<1> connectionFactory(networkTls, network.NameResolver());
-    static services::ConnectionFactoryWithNameResolverForTls connectionFactoryTls(connectionFactory);
+    static services::ConnectionFactoryWithNameResolverImpl::WithStorage<1> connectionFactory(network.ConnectionFactory(), network.NameResolver());
+    static services::ConnectionFactoryWithNameResolverMbedTls::WithMaxConnectionsListenersAndConnectors<10, 2> connectionFactoryTls(
+        connectionFactory, certificates, randomDataGenerator);
     static services::HttpClientConnectorWithNameResolverImpl<> connector(connectionFactoryTls);
 
     static infra::BoundedString::WithStorage<32> url{ "httpbin.org/get" };

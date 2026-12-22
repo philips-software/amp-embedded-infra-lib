@@ -2,6 +2,10 @@
 #include "infra/event/EventDispatcherWithWeakPtr.hpp"
 #include "infra/util/ReallyAssert.hpp"
 
+#if MBEDTLS_VERSION_MAJOR >= 4
+#include "psa/crypto.h"
+#endif
+
 extern "C"
 {
 #ifndef EMIL_HOST_BUILD
@@ -22,27 +26,41 @@ namespace services
     ConnectionMbedTls::ConnectionMbedTls(infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)>&& createdObserver, CertificatesMbedTls& certificates,
         hal::SynchronousRandomDataGenerator& randomDataGenerator, const ParametersWorkaround& parameters)
         : createdObserver(std::move(createdObserver))
+#if MBEDTLS_VERSION_MAJOR < 4
         , randomDataGenerator(randomDataGenerator)
+#endif
         , server(std::holds_alternative<ServerParameters>(parameters.parameters))
         , clientSession(std::holds_alternative<ClientParameters>(parameters.parameters) ? &std::get<ClientParameters>(parameters.parameters).session : nullptr)
+        , resumeSession(!server && std::get<ClientParameters>(parameters.parameters).resumeSession)
         , receiveReader([this]()
               {
                   keepAliveForReader = nullptr;
               })
     {
+#if MBEDTLS_VERSION_MAJOR >= 4
+        static_cast<void>(randomDataGenerator);
+        auto psaResult = psa_crypto_init();
+        really_assert(psaResult == PSA_SUCCESS);
+#endif
         mbedtls_ssl_init(&sslContext);
         mbedtls_ssl_config_init(&sslConfig);
+#if MBEDTLS_VERSION_MAJOR < 4
         mbedtls_ctr_drbg_init(&ctr_drbg);
+#endif
         mbedtls_ssl_conf_dbg(&sslConfig, StaticDebugWrapper, this);
 
         int result;
 
+#if MBEDTLS_VERSION_MAJOR < 4
         result = mbedtls_ctr_drbg_seed(&ctr_drbg, &ConnectionMbedTls::StaticGenerateRandomData, this, nullptr, 0);
-        assert(result == 0);
+        really_assert(result == 0);
+#endif
 
         result = mbedtls_ssl_config_defaults(&sslConfig, server ? MBEDTLS_SSL_IS_SERVER : MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
-        assert(result == 0);
+        really_assert(result == 0);
+#if MBEDTLS_VERSION_MAJOR < 4
         mbedtls_ssl_conf_rng(&sslConfig, mbedtls_ctr_drbg_random, &ctr_drbg);
+#endif
         mbedtls_ssl_conf_authmode(&sslConfig, GetAuthMode(parameters));
 
         certificates.Config(sslConfig);
@@ -52,6 +70,10 @@ namespace services
 
         if (!server)
         {
+            const auto& hostname = std::get<ClientParameters>(parameters.parameters).hostname;
+            if (!hostname.empty())
+                SetHostname(hostname);
+
             // mbedTLS can only talk with itself if the client enables ALPN. ALPN requires at least one protocol.
             static const char* protos[] = { "http/1.1", nullptr };
             mbedtls_ssl_conf_alpn_protocols(&sslConfig, protos);
@@ -61,7 +83,10 @@ namespace services
             mbedtls_ssl_conf_tls13_key_exchange_modes(&sslConfig,
                 MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL |
                     MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL);
+            // Mbed TLS 4 signals new session tickets without an opt-in.
+#if MBEDTLS_VERSION_MAJOR < 4
             mbedtls_ssl_conf_tls13_enable_signal_new_session_tickets(&sslConfig, MBEDTLS_SSL_TLS1_3_SIGNAL_NEW_SESSION_TICKETS_ENABLED);
+#endif
 #endif
         }
     }
@@ -76,7 +101,7 @@ namespace services
         }
         else
         {
-            if (!server && clientSession->IsObtained())
+            if (!server && resumeSession && clientSession->IsObtained())
             {
                 result = clientSession->SetSession(&sslContext);
                 assert(result == 0);
@@ -111,7 +136,9 @@ namespace services
 
         if (!destructed)
         {
+#if MBEDTLS_VERSION_MAJOR < 4
             mbedtls_ctr_drbg_free(&ctr_drbg);
+#endif
             mbedtls_ssl_free(&sslContext);
             mbedtls_ssl_config_free(&sslConfig);
         }
@@ -201,7 +228,9 @@ namespace services
     {
         encryptedSendWriter = nullptr;
 
+#if MBEDTLS_VERSION_MAJOR < 4
         mbedtls_ctr_drbg_free(&ctr_drbg);
+#endif
         mbedtls_ssl_free(&sslContext);
         mbedtls_ssl_config_free(&sslConfig);
         destructed = true;
@@ -269,11 +298,13 @@ namespace services
 
     void ConnectionMbedTls::SetHostname(infra::BoundedConstString hostname)
     {
+        really_assert(!hostname.empty() && hostname.size() <= MBEDTLS_SSL_MAX_HOST_NAME_LEN);
+        really_assert(terminatedHostname.empty() || terminatedHostname.substr(0, terminatedHostname.size() - 1) == hostname);
         terminatedHostname = hostname;
         terminatedHostname.push_back(0);
 
         int result = mbedtls_ssl_set_hostname(&sslContext, terminatedHostname.data());
-        assert(result == 0);
+        really_assert(result == 0);
     }
 
     void ConnectionMbedTls::TlsInitFailure(int reason)
@@ -436,6 +467,7 @@ namespace services
         TryAllocateSendStream();
     }
 
+#if MBEDTLS_VERSION_MAJOR < 4
     int ConnectionMbedTls::StaticGenerateRandomData(void* data, unsigned char* output, std::size_t size)
     {
         reinterpret_cast<ConnectionMbedTls*>(data)->GenerateRandomData(infra::ByteRange(output, output + size));
@@ -446,6 +478,7 @@ namespace services
     {
         randomDataGenerator.GenerateRandomData(data);
     }
+#endif
 
     void ConnectionMbedTls::StaticDebugWrapper(void* context, int level, const char* file, int line, const char* message)
     {
@@ -573,7 +606,6 @@ namespace services
         infra::SharedPtr<ConnectionMbedTls> connection = factory.Allocate(std::move(createdObserver), clientFactory.Hostname());
         if (connection)
         {
-            connection->SetHostname(clientFactory.Hostname());
             clientFactory.ConnectionEstablished([connection](infra::SharedPtr<services::ConnectionObserver> connectionObserver)
                 {
                     connection->CreatedObserver(connectionObserver);
@@ -674,7 +706,11 @@ namespace services
         session = savedSession;
         previousAddress = address;
 
-        return connectionAllocator.Allocate(std::move(createdObserver), certificates, randomDataGenerator, { ConnectionMbedTls::ClientParameters{ *session, certificateValidation } });
+        bool resumeSession = true;
+#if MBEDTLS_VERSION_MAJOR >= 4
+        resumeSession = certificateValidation == ConnectionMbedTls::CertificateValidation::Disabled;
+#endif
+        return connectionAllocator.Allocate(std::move(createdObserver), certificates, randomDataGenerator, { ConnectionMbedTls::ClientParameters{ *session, certificateValidation, resumeSession } });
     }
 
     void ConnectionFactoryMbedTls::Remove(ConnectionMbedTlsConnector& connector)
@@ -741,6 +777,7 @@ namespace services
 
     infra::SharedPtr<ConnectionMbedTls> ConnectionFactoryWithNameResolverMbedTls::Allocate(infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)>&& createdObserver, infra::BoundedConstString hostname)
     {
+        really_assert(!hostname.empty());
         auto savedSession = sessionStorage.GetSession(hostname);
 
         if (savedSession == nullptr)
@@ -753,7 +790,7 @@ namespace services
         session = savedSession;
         previousHostname = hostname;
 
-        return connectionAllocator.Allocate(std::move(createdObserver), certificates, randomDataGenerator, { ConnectionMbedTls::ClientParameters{ *session, certificateValidation } });
+        return connectionAllocator.Allocate(std::move(createdObserver), certificates, randomDataGenerator, { ConnectionMbedTls::ClientParameters{ *session, certificateValidation, true, hostname } });
     }
 
     void ConnectionFactoryWithNameResolverMbedTls::Remove(ConnectionMbedTlsConnectorWithNameResolver& connector)
@@ -772,72 +809,6 @@ namespace services
 
             connectors.emplace_back(*this, factory, connectionObserverFactory);
             factory.Connect(connectors.back());
-        }
-    }
-
-    ConnectionFactoryWithNameResolverForTls::ConnectionFactoryWithNameResolverForTls(ConnectionFactoryWithNameResolver& connectionFactoryWithNameResolver)
-        : connectionFactoryWithNameResolver(connectionFactoryWithNameResolver)
-    {}
-
-    void ConnectionFactoryWithNameResolverForTls::Connect(ClientConnectionObserverFactoryWithNameResolver& factory)
-    {
-        waitingConnects.push_back(factory);
-        TryConnect();
-    }
-
-    void ConnectionFactoryWithNameResolverForTls::CancelConnect(ClientConnectionObserverFactoryWithNameResolver& factory)
-    {
-        if (clientConnectionFactory == &factory)
-        {
-            connectionFactoryWithNameResolver.CancelConnect(*this);
-            clientConnectionFactory = nullptr;
-            TryConnect();
-        }
-        else
-            waitingConnects.erase(factory);
-    }
-
-    infra::BoundedConstString ConnectionFactoryWithNameResolverForTls::Hostname() const
-    {
-        assert(clientConnectionFactory != nullptr);
-        return clientConnectionFactory->Hostname();
-    }
-
-    uint16_t ConnectionFactoryWithNameResolverForTls::Port() const
-    {
-        assert(clientConnectionFactory != nullptr);
-        return clientConnectionFactory->Port();
-    }
-
-    void ConnectionFactoryWithNameResolverForTls::ConnectionEstablished(infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)>&& createdObserver)
-    {
-        assert(clientConnectionFactory != nullptr);
-        hostname = Hostname(); // After ConnectionEstablished Hostname may not be invoked
-        clientConnectionFactory->ConnectionEstablished([this, &createdObserver](infra::SharedPtr<services::ConnectionObserver> connectionObserver)
-            {
-                createdObserver(connectionObserver);
-                if (connectionObserver->IsAttached())
-                    static_cast<ConnectionWithHostname&>(connectionObserver->Subject()).SetHostname(hostname);
-            });
-        clientConnectionFactory = nullptr;
-        TryConnect();
-    }
-
-    void ConnectionFactoryWithNameResolverForTls::ConnectionFailed(ConnectFailReason reason)
-    {
-        assert(clientConnectionFactory != nullptr);
-        clientConnectionFactory->ConnectionFailed(reason);
-        clientConnectionFactory = nullptr;
-        TryConnect();
-    }
-
-    void ConnectionFactoryWithNameResolverForTls::TryConnect()
-    {
-        if (clientConnectionFactory == nullptr && !waitingConnects.empty())
-        {
-            clientConnectionFactory = &waitingConnects.front();
-            waitingConnects.pop_front();
-            connectionFactoryWithNameResolver.Connect(*this);
         }
     }
 }

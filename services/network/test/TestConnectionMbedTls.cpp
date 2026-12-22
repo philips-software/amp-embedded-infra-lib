@@ -6,6 +6,7 @@
 #include "services/network/ConnectionMbedTls.hpp"
 #include "services/network/MbedTlsSession.hpp"
 #include "services/network/test_doubles/Certificates.hpp"
+#include "services/network/test_doubles/ConnectionFactoryWithNameResolverStub.hpp"
 #include "services/network/test_doubles/ConnectionLoopBack.hpp"
 #include "services/network/test_doubles/ConnectionMock.hpp"
 #include "services/network/test_doubles/ConnectionStub.hpp"
@@ -31,11 +32,42 @@ public:
         clientCertificates.AddOwnCertificate(services::testClientCertificate, services::testClientKey, randomDataGenerator);
     }
 
+    void ExpectServerIdentityRejected(infra::BoundedConstString expectedServerName)
+    {
+        services::ConnectionFactoryWithNameResolverMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(nameResolverNetwork, clientCertificates, randomDataGenerator);
+        services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
+        infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
+        infra::SharedOptional<services::ConnectionObserverStub> serverObserver;
+        infra::SharedOptional<services::ConnectionObserverStub> clientObserver;
+        auto client = clientObserver.Emplace();
+
+        EXPECT_CALL(clientByNameObserverFactory, Hostname()).WillRepeatedly(testing::Return(expectedServerName));
+        EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+        services::ConnectionFactoryWithNameResolver& clientFactory = tlsNetworkClient;
+        clientFactory.Connect(clientByNameObserverFactory);
+
+        EXPECT_CALL(serverObserverFactory, ConnectionAccepted(testing::_, testing::_))
+            .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver, services::IPAddress)
+                {
+                    createdObserver(serverObserver.Emplace());
+                }));
+        EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
+            .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
+                {
+                    createdObserver(client);
+                }));
+
+        ExecuteAllActions();
+        EXPECT_THAT(client->IsAttached(), testing::IsFalse());
+    }
+
     services::ServerConnectionObserverFactoryMock serverObserverFactory;
     services::ClientConnectionObserverFactoryMock clientObserverFactory;
+    services::ClientConnectionObserverFactoryWithNameResolverMock clientByNameObserverFactory;
     services::ServerConnectionObserverFactory* serverConnectionObserverFactory;
     testing::StrictMock<services::ConnectionFactoryMock> network;
     services::ConnectionLoopBackFactory loopBackNetwork;
+    services::ConnectionFactoryWithNameResolverStub nameResolverNetwork{ loopBackNetwork, {} };
     hal::SynchronousRandomDataGeneratorGeneric randomDataGenerator;
     infra::SharedPtr<void> thisListener;
     services::CertificatesMbedTls serverCertificates;
@@ -67,12 +99,14 @@ TEST_F(ConnectionMbedTlsTest, Listen_returns_listener)
 
 TEST_F(ConnectionMbedTlsTest, create_connection)
 {
-    services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 0, 1> tlsNetworkClient(loopBackNetwork, clientCertificates, randomDataGenerator);
+    services::ConnectionFactoryWithNameResolverMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(nameResolverNetwork, clientCertificates, randomDataGenerator);
     services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
     infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
 
-    EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
-    tlsNetworkClient.Connect(clientObserverFactory);
+    EXPECT_CALL(clientByNameObserverFactory, Hostname()).WillRepeatedly(testing::Return("es.philips.local"));
+    EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+    services::ConnectionFactoryWithNameResolver& clientFactory = tlsNetworkClient;
+    clientFactory.Connect(clientByNameObserverFactory);
 
     infra::SharedOptional<services::ConnectionObserverMock> observer1;
     infra::SharedOptional<services::ConnectionObserverMock> observer2;
@@ -81,14 +115,51 @@ TEST_F(ConnectionMbedTlsTest, create_connection)
             {
                 createdObserver(observer1.Emplace());
             }));
-    EXPECT_CALL(clientObserverFactory, Address());
-    EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+    EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
         .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
             {
                 createdObserver(observer2.Emplace());
             }));
     ExecuteAllActions();
     observer1->Subject().AbortAndDestroy();
+}
+
+TEST_F(ConnectionMbedTlsTest, connection_rejects_a_mismatched_server_name)
+{
+    ExpectServerIdentityRejected("wrong.example");
+}
+
+TEST_F(ConnectionMbedTlsTest, direct_ip_connection_without_a_server_name)
+{
+    services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 0, 1> tlsNetworkClient(loopBackNetwork, clientCertificates, randomDataGenerator);
+    services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
+    infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
+    infra::SharedOptional<services::ConnectionObserverStub> serverObserver;
+    infra::SharedOptional<services::ConnectionObserverStub> clientObserver;
+    auto client = clientObserver.Emplace();
+
+    EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
+    services::ConnectionFactory& clientFactory = tlsNetworkClient;
+    clientFactory.Connect(clientObserverFactory);
+    EXPECT_CALL(serverObserverFactory, ConnectionAccepted(testing::_, testing::_))
+        .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver, services::IPAddress)
+            {
+                createdObserver(serverObserver.Emplace());
+            }));
+    EXPECT_CALL(clientObserverFactory, Address());
+    EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+        .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
+            {
+                createdObserver(client);
+            }));
+
+    ExecuteAllActions();
+#if MBEDTLS_VERSION_MAJOR < 4
+    ASSERT_THAT(client->IsAttached(), testing::IsTrue());
+    serverObserver->Subject().AbortAndDestroy();
+#else
+    EXPECT_THAT(client->IsAttached(), testing::IsFalse());
+#endif
 }
 
 TEST_F(ConnectionMbedTlsTest, synchronous_failure_inside_connect_frees_the_connector)
@@ -133,11 +204,12 @@ TEST_F(ConnectionMbedTlsTest, client_reconnecting_from_a_synchronous_failure_is_
 TEST_F(ConnectionMbedTlsTest, send_and_receive_data)
 {
     services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
-    services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 0, 1> tlsNetworkClient(loopBackNetwork, clientCertificates, randomDataGenerator);
+    services::ConnectionFactoryWithNameResolverMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(nameResolverNetwork, clientCertificates, randomDataGenerator);
     infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
 
-    EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
-    tlsNetworkClient.Connect(clientObserverFactory);
+    EXPECT_CALL(clientByNameObserverFactory, Hostname()).WillRepeatedly(testing::Return("es.philips.local"));
+    EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+    tlsNetworkClient.Connect(clientByNameObserverFactory);
 
     infra::SharedOptional<services::ConnectionObserverStub> observer1;
     infra::SharedOptional<services::ConnectionObserverStub> observer2;
@@ -146,8 +218,7 @@ TEST_F(ConnectionMbedTlsTest, send_and_receive_data)
             {
                 createdObserver(observer1.Emplace());
             }));
-    EXPECT_CALL(clientObserverFactory, Address());
-    EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+    EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
         .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
             {
                 createdObserver(observer2.Emplace());
@@ -168,12 +239,13 @@ TEST_F(ConnectionMbedTlsTest, send_and_receive_data)
 TEST_F(ConnectionMbedTlsTest, reopen_connection)
 {
     services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
-    services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 0, 1> tlsNetworkClient(loopBackNetwork, clientCertificates, randomDataGenerator);
+    services::ConnectionFactoryWithNameResolverMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(nameResolverNetwork, clientCertificates, randomDataGenerator);
     infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
+    EXPECT_CALL(clientByNameObserverFactory, Hostname()).WillRepeatedly(testing::Return("es.philips.local"));
 
     {
-        EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
-        tlsNetworkClient.Connect(clientObserverFactory);
+        EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+        tlsNetworkClient.Connect(clientByNameObserverFactory);
 
         infra::SharedOptional<services::ConnectionObserverStub> observer1;
         infra::SharedOptional<services::ConnectionObserverStub> observer2;
@@ -182,8 +254,7 @@ TEST_F(ConnectionMbedTlsTest, reopen_connection)
                 {
                     createdObserver(observer1.Emplace());
                 }));
-        EXPECT_CALL(clientObserverFactory, Address());
-        EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+        EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
             .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
                 {
                     createdObserver(observer2.Emplace());
@@ -194,8 +265,8 @@ TEST_F(ConnectionMbedTlsTest, reopen_connection)
     }
 
     {
-        EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
-        tlsNetworkClient.Connect(clientObserverFactory);
+        EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+        tlsNetworkClient.Connect(clientByNameObserverFactory);
 
         infra::SharedOptional<services::ConnectionObserverStub> observer1;
         infra::SharedOptional<services::ConnectionObserverStub> observer2;
@@ -204,8 +275,7 @@ TEST_F(ConnectionMbedTlsTest, reopen_connection)
                 {
                     createdObserver(observer1.Emplace());
                 }));
-        EXPECT_CALL(clientObserverFactory, Address());
-        EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+        EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
             .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
                 {
                     createdObserver(observer2.Emplace());
@@ -226,12 +296,13 @@ TEST_F(ConnectionMbedTlsTest, persistent_session_reopen_connection)
     services::MbedTlsSessionStoragePersistent::WithMaxSize<1> persistentStorage{ configStore, mbedTlsHasher };
 
     services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
-    services::ConnectionFactoryMbedTls::CustomSessionStorageWithMaxConnectionsListenersAndConnectors<2, 0, 1> tlsNetworkClient(persistentStorage, loopBackNetwork, clientCertificates, randomDataGenerator);
+    services::ConnectionFactoryWithNameResolverMbedTls::CustomSessionStorageWithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(persistentStorage, nameResolverNetwork, clientCertificates, randomDataGenerator);
     infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
+    EXPECT_CALL(clientByNameObserverFactory, Hostname()).WillRepeatedly(testing::Return("es.philips.local"));
 
     {
-        EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
-        tlsNetworkClient.Connect(clientObserverFactory);
+        EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+        tlsNetworkClient.Connect(clientByNameObserverFactory);
 
         infra::SharedOptional<services::ConnectionObserverStub> observer1;
         infra::SharedOptional<services::ConnectionObserverStub> observer2;
@@ -241,9 +312,8 @@ TEST_F(ConnectionMbedTlsTest, persistent_session_reopen_connection)
                 {
                     createdObserver(observer1.Emplace());
                 }));
-        EXPECT_CALL(clientObserverFactory, Address());
         EXPECT_CALL(configInterface, Write());
-        EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+        EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
             .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
                 {
                     createdObserver(observer2.Emplace());
@@ -254,8 +324,8 @@ TEST_F(ConnectionMbedTlsTest, persistent_session_reopen_connection)
     }
 
     {
-        EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
-        tlsNetworkClient.Connect(clientObserverFactory);
+        EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+        tlsNetworkClient.Connect(clientByNameObserverFactory);
 
         infra::SharedOptional<services::ConnectionObserverStub> observer1;
         infra::SharedOptional<services::ConnectionObserverStub> observer2;
@@ -265,8 +335,7 @@ TEST_F(ConnectionMbedTlsTest, persistent_session_reopen_connection)
                     createdObserver(observer1.Emplace());
                 }));
         EXPECT_CALL(configInterface, Write());
-        EXPECT_CALL(clientObserverFactory, Address());
-        EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+        EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
             .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
                 {
                     createdObserver(observer2.Emplace());
@@ -290,12 +359,13 @@ TEST_F(ConnectionMbedTlsTest, persistent_session_fails_deserialize)
     services::ConfigurationStoreAccess<infra::BoundedVector<network::MbedTlsPersistedSession>> newConfigStore{ configInterface, newStores };
 
     services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
-    services::ConnectionFactoryMbedTls::CustomSessionStorageWithMaxConnectionsListenersAndConnectors<2, 0, 1> tlsNetworkClient(persistentStorage, loopBackNetwork, clientCertificates, randomDataGenerator);
+    services::ConnectionFactoryWithNameResolverMbedTls::CustomSessionStorageWithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(persistentStorage, nameResolverNetwork, clientCertificates, randomDataGenerator);
     infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
+    EXPECT_CALL(clientByNameObserverFactory, Hostname()).WillRepeatedly(testing::Return("es.philips.local"));
 
     {
-        EXPECT_CALL(clientObserverFactory, Port()).WillOnce(testing::Return(1234));
-        tlsNetworkClient.Connect(clientObserverFactory);
+        EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+        tlsNetworkClient.Connect(clientByNameObserverFactory);
 
         infra::SharedOptional<services::ConnectionObserverStub> observer1;
         infra::SharedOptional<services::ConnectionObserverStub> observer2;
@@ -305,9 +375,8 @@ TEST_F(ConnectionMbedTlsTest, persistent_session_fails_deserialize)
                 {
                     createdObserver(observer1.Emplace());
                 }));
-        EXPECT_CALL(clientObserverFactory, Address());
         EXPECT_CALL(configInterface, Write());
-        EXPECT_CALL(clientObserverFactory, ConnectionEstablished(testing::_))
+        EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
             .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
                 {
                     createdObserver(observer2.Emplace());
@@ -638,7 +707,7 @@ TEST_F(ConnectionWithNameResolverMbedTlsTest, persistent_session_minimal_memory_
 
     services::ConnectionFactoryWithNameResolverMbedTls::CustomSessionStorageWithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(persistentStorage, network, clientCertificates, randomDataGenerator);
     EXPECT_CALL(clientObserverFactory, Port()).WillRepeatedly(testing::Return(1234));
-    EXPECT_CALL(clientObserverFactory, Hostname()).Times(3).WillRepeatedly(testing::Return("something"));
+    EXPECT_CALL(clientObserverFactory, Hostname()).Times(2).WillRepeatedly(testing::Return("something"));
     infra::SharedOptional<services::ConnectionObserverStub> observer1;
 
     EXPECT_CALL(network, Connect(testing::_)).WillOnce(testing::Invoke([this](services::ClientConnectionObserverFactoryWithNameResolver& clientObserverFactory)

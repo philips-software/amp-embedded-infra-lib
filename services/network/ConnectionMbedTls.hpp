@@ -9,14 +9,18 @@
 #include "infra/util/ByteRange.hpp"
 #include "infra/util/SharedObjectAllocatorFixedSize.hpp"
 #include "infra/util/SharedOptional.hpp"
-#include "mbedtls/ctr_drbg.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/ssl_cache.h"
+#include "mbedtls/version.h"
 #include "services/network/CertificatesMbedTls.hpp"
 #include "services/network/Connection.hpp"
 #include "services/network/ConnectionFactoryWithNameResolver.hpp"
 #include "services/network/MbedTlsSession.hpp"
 #include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
+
+#if MBEDTLS_VERSION_MAJOR < 4
+#include "mbedtls/ctr_drbg.h"
+#endif
 
 namespace services
 {
@@ -43,6 +47,8 @@ namespace services
         {
             MbedTlsSession& session;
             CertificateValidation certificateValidation;
+            bool resumeSession = true;
+            infra::BoundedConstString hostname;
         };
 
         using Parameters = std::variant<ServerParameters, ClientParameters>;
@@ -91,8 +97,10 @@ namespace services
         int SslSend(infra::ConstByteRange buffer);
         int SslReceive(infra::ByteRange buffer);
         void TrySend();
+#if MBEDTLS_VERSION_MAJOR < 4
         static int StaticGenerateRandomData(void* data, unsigned char* output, std::size_t size);
         void GenerateRandomData(infra::ByteRange data);
+#endif
         static void StaticDebugWrapper(void* context, int level, const char* file, int line, const char* message);
 
     private:
@@ -121,12 +129,17 @@ namespace services
 
     private:
         infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver;
+#if MBEDTLS_VERSION_MAJOR < 4
         hal::SynchronousRandomDataGenerator& randomDataGenerator;
+#endif
         bool server;
         MbedTlsSession* clientSession = nullptr;
+        bool resumeSession;
         mbedtls_ssl_context sslContext;
         mbedtls_ssl_config sslConfig;
+#if MBEDTLS_VERSION_MAJOR < 4
         mbedtls_ctr_drbg_context ctr_drbg;
+#endif
 
         infra::BoundedDeque<uint8_t>::WithMaxSize<1024> receiveBuffer;
         infra::BoundedVector<uint8_t>::WithMaxSize<1024> sendBuffer;
@@ -246,7 +259,7 @@ namespace services
         infra::SharedPtr<void> Listen(uint16_t port, ServerConnectionObserverFactory& connectionObserverFactory, IPVersions versions = IPVersions::both) override;
         void Connect(ClientConnectionObserverFactory& connectionObserverFactory) override;
         void CancelConnect(ClientConnectionObserverFactory& connectionObserverFactory) override;
-
+        
         infra::SharedPtr<ConnectionMbedTls> Allocate(infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)>&& createdObserver, IPAddress address);
         void Remove(ConnectionMbedTlsConnector& connector);
 
@@ -315,33 +328,6 @@ namespace services
         MbedTlsSession* session = nullptr;
         infra::BoundedConstString previousHostname;
         ConnectionMbedTls::CertificateValidation certificateValidation;
-    };
-
-    class ConnectionFactoryWithNameResolverForTls
-        : public ConnectionFactoryWithNameResolver
-        , public ClientConnectionObserverFactoryWithNameResolver
-    {
-    public:
-        explicit ConnectionFactoryWithNameResolverForTls(ConnectionFactoryWithNameResolver& connectionFactoryWithNameResolver);
-
-        // Implementation of ConnectionFactoryWithNameResolver
-        void Connect(ClientConnectionObserverFactoryWithNameResolver& factory) override;
-        void CancelConnect(ClientConnectionObserverFactoryWithNameResolver& factory) override;
-
-        // Implementation of ClientConnectionObserverFactoryWithNameResolver
-        infra::BoundedConstString Hostname() const override;
-        uint16_t Port() const override;
-        void ConnectionEstablished(infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)>&& createdObserver) override;
-        void ConnectionFailed(ConnectFailReason reason) override;
-
-    private:
-        void TryConnect();
-
-    private:
-        ConnectionFactoryWithNameResolver& connectionFactoryWithNameResolver;
-        ClientConnectionObserverFactoryWithNameResolver* clientConnectionFactory = nullptr;
-        infra::IntrusiveList<ClientConnectionObserverFactoryWithNameResolver> waitingConnects;
-        infra::BoundedConstString hostname;
     };
 }
 
