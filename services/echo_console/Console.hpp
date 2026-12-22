@@ -200,7 +200,7 @@ namespace application
         services::MethodSerializerFactory& SerializerFactory() override;
 
     private:
-        // Implementation of EchoSendRequests
+        // Implementation of Echo
         void RequestSend(services::ServiceProxy& serviceProxy) override;
         void CancelRequestSend(services::ServiceProxy& serviceProxy) override;
 

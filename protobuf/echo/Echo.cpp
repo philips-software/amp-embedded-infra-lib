@@ -93,17 +93,17 @@ namespace services
         really_assert(PendingRequestSend(proxy));
     }
 
-    void EchoSendRequests::ForwardRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy)
+    void Echo::ForwardRequestSend(Echo& echo, ServiceProxy& serviceProxy)
     {
         echo.RequestSend(serviceProxy);
     }
 
-    void EchoSendRequests::ForwardCancelRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy)
+    void Echo::ForwardCancelRequestSend(Echo& echo, ServiceProxy& serviceProxy)
     {
         echo.CancelRequestSend(serviceProxy);
     }
 
-    infra::SharedPtr<MethodSerializer> EchoSendRequests::GrantSendTo(ServiceProxy& serviceProxy)
+    infra::SharedPtr<MethodSerializer> Echo::GrantSendTo(ServiceProxy& serviceProxy)
     {
         return serviceProxy.GrantSend();
     }

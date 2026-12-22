@@ -10,7 +10,7 @@ namespace services
         : public services::Echo
     {
     public:
-        using services::EchoSendRequests::GrantSendTo;
+        using services::Echo::GrantSendTo;
 
         MOCK_METHOD(void, RequestSend, (ServiceProxy & serviceProxy), (override));
         MOCK_METHOD(void, ServiceDone, (), (override));

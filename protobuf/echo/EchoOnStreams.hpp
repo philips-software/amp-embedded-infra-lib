@@ -45,7 +45,7 @@ namespace services
         virtual void ResetReading();
 
     private:
-        // Implementation of EchoSendRequests
+        // Implementation of Echo
         void RequestSend(ServiceProxy& serviceProxy) override;
         void CancelRequestSend(ServiceProxy& serviceProxy) override;
 

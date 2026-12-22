@@ -10,7 +10,6 @@
 namespace services
 {
     class Echo;
-    class EchoSendRequests;
     class Service;
     class ServiceProxy;
 
@@ -48,7 +47,7 @@ namespace services
         virtual ~ServiceProxy();
 
     private:
-        friend class EchoSendRequests;
+        friend class Echo;
 
         infra::SharedPtr<MethodSerializer> GrantSend();
 
@@ -74,13 +73,17 @@ namespace services
         virtual void CancelRequestSend(ServiceProxy& proxy);
     };
 
-    class EchoSendRequests
+    class Echo
+        : public infra::Subject<Service>
     {
-    protected:
-        ~EchoSendRequests() = default;
+    public:
+        virtual void ServiceDone() = 0;
+        virtual services::MethodSerializerFactory& SerializerFactory() = 0;
+        virtual void SetPolicy(EchoPolicy& policy) = 0;
 
-        static void ForwardRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy);
-        static void ForwardCancelRequestSend(EchoSendRequests& echo, ServiceProxy& serviceProxy);
+    protected:
+        static void ForwardRequestSend(Echo& echo, ServiceProxy& serviceProxy);
+        static void ForwardCancelRequestSend(Echo& echo, ServiceProxy& serviceProxy);
         static infra::SharedPtr<MethodSerializer> GrantSendTo(ServiceProxy& serviceProxy);
 
     private:
@@ -88,16 +91,6 @@ namespace services
 
         virtual void RequestSend(ServiceProxy& serviceProxy) = 0;
         virtual void CancelRequestSend(ServiceProxy& serviceProxy) = 0;
-    };
-
-    class Echo
-        : public infra::Subject<Service>
-        , public EchoSendRequests
-    {
-    public:
-        virtual void ServiceDone() = 0;
-        virtual services::MethodSerializerFactory& SerializerFactory() = 0;
-        virtual void SetPolicy(EchoPolicy& policy) = 0;
     };
 
     class EchoInitialization;
