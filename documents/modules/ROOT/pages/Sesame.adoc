@@ -277,6 +277,13 @@ protocol:
    `Decrypt` authenticates the tag and fails when authentication does not succeed.
   `AesGcmEncryptors` groups the encryption objects for the send and the receive direction.
 
+With Mbed TLS 4, EC key generation, key agreement, and signing use the PSA
+global random generator. On embedded platforms using `EMIL_MBEDTLS_CUSTOM_ENTROPY`,
+construct `MbedTlsAdapter` with a full-entropy platform generator before PSA
+initialization, and keep both alive while entropy may be requested. Certificate
+serial numbers continue to use the supplied random generator.
+The bundled dependency currently remains on Mbed TLS 3.6.2.
+
 == Appendix: Typical sequence
 
 This sequence diagram shows a typical sequence of the SESAME protocol being initialized and a message

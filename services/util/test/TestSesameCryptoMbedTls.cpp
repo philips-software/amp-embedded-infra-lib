@@ -3,6 +3,7 @@
 #include "services/util/SesameCryptoMbedTls.hpp"
 #include "services/util/SesameSecured.hpp"
 #include "gmock/gmock.h"
+#include <algorithm>
 
 TEST(SesameCryptoMbedTlsTest, hmac_drbg_expands_shared_secret_compatibly)
 {
@@ -44,6 +45,54 @@ TEST_F(SesameCryptoMbedTlsPublicPrivateKeyTest, sign_and_verify)
     EXPECT_TRUE(verifier.Verify(infra::MakeRange(data), infra::MakeRange(signature.first), infra::MakeRange(signature.second)));
 }
 
+TEST_F(SesameCryptoMbedTlsPublicPrivateKeyTest, modified_data_and_signature_are_rejected)
+{
+    std::array<uint8_t, 4> data{ 1, 2, 3, 4 };
+    auto signature = signer.Sign(data);
+    auto changedData = data;
+    changedData[0] ^= 1;
+    EXPECT_THAT(verifier.Verify(changedData, signature.first, signature.second), testing::IsFalse());
+
+    signature.first[0] ^= 1;
+    EXPECT_THAT(verifier.Verify(data, signature.first, signature.second), testing::IsFalse());
+}
+
+TEST_F(SesameCryptoMbedTlsPublicPrivateKeyTest, signature_components_accept_leading_zero_bytes)
+{
+    std::array<uint8_t, 4> data{ 1, 2, 3, 4 };
+    auto signature = signer.Sign(data);
+    std::array<uint8_t, 33> paddedR{};
+    std::copy(signature.first.begin(), signature.first.end(), paddedR.begin() + 1);
+    EXPECT_THAT(verifier.Verify(data, paddedR, signature.second), testing::IsTrue());
+
+    paddedR[0] = 1;
+    EXPECT_THAT(verifier.Verify(data, paddedR, signature.second), testing::IsFalse());
+}
+
+TEST_F(SesameCryptoMbedTlsPublicPrivateKeyTest, private_key_round_trips_through_pem_and_der)
+{
+    auto pem = privateKey.Pem();
+    auto der = privateKey.Der();
+    services::EcSecP256r1PrivateKey fromPem{ infra::StringAsByteRange(pem), randomDataGenerator };
+    services::EcSecP256r1PrivateKey fromDer{ der, randomDataGenerator };
+
+    EXPECT_THAT(fromPem.Der(), testing::Eq(der));
+    EXPECT_THAT(fromDer.Der(), testing::Eq(der));
+}
+
+TEST(SesameCryptoMbedTlsTest, diffie_hellman_peers_derive_the_same_secret)
+{
+    hal::SynchronousRandomDataGeneratorGeneric randomDataGenerator;
+    services::EcSecP256r1DiffieHellmanMbedTls first{ randomDataGenerator };
+    services::EcSecP256r1DiffieHellmanMbedTls second{ randomDataGenerator };
+
+    auto firstPublicKey = first.PublicKey();
+    auto secondPublicKey = second.PublicKey();
+    EXPECT_THAT(firstPublicKey[0], testing::Eq(4));
+    EXPECT_THAT(secondPublicKey[0], testing::Eq(4));
+    EXPECT_THAT(first.SharedSecret(secondPublicKey), testing::Eq(second.SharedSecret(firstPublicKey)));
+}
+
 class SesameCryptoMbedTlsCertificateTest
     : public testing::Test
 {
@@ -75,7 +124,11 @@ public:
         mbedtls_x509write_crt_set_issuer_key(&writer, &const_cast<mbedtls_pk_context&>(rootPrivateKey.Context()));
 
         std::array<uint8_t, 512> buffer{};
+#if MBEDTLS_VERSION_MAJOR >= 4
+        auto size = mbedtls_x509write_crt_der(&writer, buffer.data(), buffer.size());
+#else
         auto size = mbedtls_x509write_crt_der(&writer, buffer.data(), buffer.size(), &services::MbedTlsRandomDataGeneratorWrapper, &randomDataGenerator);
+#endif
         mbedtls_x509write_crt_free(&writer);
         really_assert(size > 0);
 
