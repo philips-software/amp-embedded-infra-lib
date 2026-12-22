@@ -1,7 +1,7 @@
 FetchContent_Declare(
     mbedtls
-    GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls
-    GIT_TAG 107ea89daaefb9867ea9121002fbbdf926780e98 # v3.6.2
+    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2
+    URL_HASH SHA256=1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18
 )
 
 set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL On)
@@ -9,9 +9,7 @@ set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL On)
 set(DISABLE_PACKAGE_CONFIG_AND_INSTALL On CACHE INTERNAL "")
 set(ENABLE_TESTING Off CACHE INTERNAL "")
 set(ENABLE_PROGRAMS Off CACHE INTERNAL "")
-if (NOT DEFINED GEN_FILES)
-    set(GEN_FILES Off)
-endif()
+set(GEN_FILES Off CACHE BOOL "Generate Mbed TLS source files")
 
 set(TF_PSA_CRYPTO_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/mbedtls4_crypto_config.h" CACHE INTERNAL "" FORCE)
 
@@ -41,6 +39,7 @@ if (TARGET tfpsacrypto)
     set(mbedtls_crypto_target tfpsacrypto)
     set(mbedtls_config_file "mbedtls/mbedtls4_emil_config.h")
     add_library(mbedcrypto ALIAS tfpsacrypto)
+    target_include_directories(tfpsacrypto PUBLIC "$<BUILD_INTERFACE:${mbedtls_SOURCE_DIR}/include>")
 else()
     set(mbedtls_crypto_target mbedcrypto)
     set(mbedtls_config_file "mbedtls/mbedtls_emil_config.h")

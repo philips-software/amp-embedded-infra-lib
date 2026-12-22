@@ -74,12 +74,8 @@ ConnectionObserver by the Connection, data to be received is of non-zero length.
 
 == Mbed TLS randomness
 
-The bundled dependency currently uses Mbed TLS 3.6.2. The Mbed TLS 4
-behaviour described below is part of the ongoing migration.
-To test the migration with an Mbed TLS 4.3.0 checkout including its submodules,
-configure with `FETCHCONTENT_SOURCE_DIR_MBEDTLS` pointing to that checkout and
-`GEN_FILES=ON`. Generated sources require the Python dependencies listed in
-Mbed TLS and TF-PSA-Crypto's `scripts/basic.requirements.txt` files.
+The bundled dependency uses Mbed TLS 4.3.0. Its official source archive
+includes the required submodules and generated files.
 
 With Mbed TLS 4, TLS uses the PSA global random generator rather than the
 per-connection random generator. Certificate key generation and signing also

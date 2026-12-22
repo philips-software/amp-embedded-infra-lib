@@ -282,7 +282,6 @@ global random generator. On embedded platforms using `EMIL_MBEDTLS_CUSTOM_ENTROP
 construct `MbedTlsAdapter` with a full-entropy platform generator before PSA
 initialization, and keep both alive while entropy may be requested. Certificate
 serial numbers continue to use the supplied random generator.
-The bundled dependency currently remains on Mbed TLS 3.6.2.
 
 == Appendix: Typical sequence
 
