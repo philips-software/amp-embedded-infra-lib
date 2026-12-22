@@ -1,5 +1,5 @@
 #include "upgrade/pack_builder/ImageAuthenticatorHmac.hpp"
-#include "gtest/gtest.h"
+#include "gmock/gmock.h"
 #include <array>
 
 class TestImageAuthenticatorHmac
@@ -26,4 +26,17 @@ TEST_F(TestImageAuthenticatorHmac, Secure)
                   0x88, 0x85, 0x51, 0x13, 0x2a, 0x94, 0xf3, 0x30,
                   0x36, 0xc9, 0x2f, 0x54, 0x02, 0xbd, 0x37, 0xed }),
         authenticator.GenerateMac(std::vector<uint8_t>{ 1, 2, 3, 4 }));
+}
+
+TEST(TestImageAuthenticatorHmacCompatibility, generates_rfc4231_hmac)
+{
+    std::array<uint8_t, 20> key;
+    key.fill(0xaa);
+    application::ImageAuthenticatorHmac authenticator(key);
+
+    EXPECT_THAT(authenticator.GenerateMac(std::vector<uint8_t>(50, 0xdd)), testing::ElementsAre(
+                                                                               0x77, 0x3e, 0xa9, 0x1e, 0x36, 0x80, 0x0e, 0x46,
+                                                                               0x85, 0x4d, 0xb8, 0xeb, 0xd0, 0x91, 0x81, 0xa7,
+                                                                               0x29, 0x59, 0x09, 0x8b, 0x3e, 0xf8, 0xc1, 0x22,
+                                                                               0xd9, 0x63, 0x55, 0x14, 0xce, 0xd5, 0x65, 0xfe));
 }
