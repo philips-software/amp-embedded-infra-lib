@@ -16,6 +16,18 @@
 #include "gmock/gmock.h"
 #include <algorithm>
 
+#if defined(MBEDTLS4_EMIL_CONFIG_H)
+TEST(MbedTlsConfigurationTest, configured_cipher_suites_are_available)
+{
+    const auto* cipherSuites = mbedtls_ssl_list_ciphersuites();
+    ASSERT_THAT(cipherSuites[0], testing::Eq(MBEDTLS_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256));
+    ASSERT_THAT(cipherSuites[1], testing::Eq(MBEDTLS_TLS1_3_AES_128_GCM_SHA256));
+    EXPECT_THAT(cipherSuites[2], testing::Eq(0));
+    EXPECT_THAT(mbedtls_ssl_ciphersuite_from_id(cipherSuites[0]), testing::NotNull());
+    EXPECT_THAT(mbedtls_ssl_ciphersuite_from_id(cipherSuites[1]), testing::NotNull());
+}
+#endif
+
 class ConnectionMbedTlsTest
     : public testing::Test
     , public infra::ClockFixture
