@@ -4,10 +4,16 @@
 #include "infra/util/BoundedVector.hpp"
 #include "mbedtls/ecdh.h"
 #include "mbedtls/ecp.h"
-#include "mbedtls/gcm.h"
 #include "mbedtls/pk.h"
+#include "mbedtls/version.h"
 #include "mbedtls/x509_crt.h"
 #include "services/util/SesameCrypto.hpp"
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+#include "mbedtls/private/gcm.h"
+#else
+#include "mbedtls/gcm.h"
+#endif
 
 namespace services
 {

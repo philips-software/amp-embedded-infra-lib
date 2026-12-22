@@ -1,10 +1,15 @@
-#include "services/util/SesameCryptoMbedTls.hpp"
+#include "mbedtls/version.h"
+
+#if MBEDTLS_VERSION_MAJOR >= 4 && !defined(MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS)
+#define MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
+#endif
+
 #include "infra/util/ReallyAssert.hpp"
 #include "mbedtls/ecdsa.h"
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
-#include "mbedtls/version.h"
 #include "services/util/MbedTlsRandomDataGeneratorWrapper.hpp"
+#include "services/util/SesameCryptoMbedTls.hpp"
 
 #if MBEDTLS_VERSION_MAJOR >= 4
 #if !defined(MBEDTLS_HMAC_DRBG_C)
@@ -278,12 +283,14 @@ namespace services
 
     void AesGcmEncryptionMbedTls::EncryptWithKey(infra::ConstByteRange key)
     {
-        mbedtls_gcm_setkey(&context, MBEDTLS_CIPHER_ID_AES, key.begin(), key.size() * 8); //NOSONAR
+        auto result = mbedtls_gcm_setkey(&context, MBEDTLS_CIPHER_ID_AES, key.begin(), key.size() * 8);
+        really_assert(result == 0);
     }
 
     void AesGcmEncryptionMbedTls::DecryptWithKey(infra::ConstByteRange key)
     {
-        mbedtls_gcm_setkey(&context, MBEDTLS_CIPHER_ID_AES, key.begin(), key.size() * 8); //NOSONAR
+        auto result = mbedtls_gcm_setkey(&context, MBEDTLS_CIPHER_ID_AES, key.begin(), key.size() * 8);
+        really_assert(result == 0);
     }
 
     void AesGcmEncryptionMbedTls::Encrypt(infra::ConstByteRange iv, infra::ByteRange data)
