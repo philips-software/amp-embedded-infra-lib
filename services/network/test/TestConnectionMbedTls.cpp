@@ -248,6 +248,113 @@ TEST_F(ConnectionMbedTlsTest, send_and_receive_data)
     observer1->Subject().AbortAndDestroy();
 }
 
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+namespace
+{
+    class CertificatesMbedTlsWithAsynchronousSigning
+        : public services::CertificatesMbedTls
+    {
+    public:
+        void Config(mbedtls_ssl_config& sslConfig) override
+        {
+            services::CertificatesMbedTls::Config(sslConfig);
+            // Mbed TLS supports asynchronous private key operations in TLS 1.2 servers only
+            mbedtls_ssl_conf_max_tls_version(&sslConfig, MBEDTLS_SSL_VERSION_TLS1_2);
+            mbedtls_ssl_conf_async_private_cb(&sslConfig, &Start, &Resume, nullptr, this);
+        }
+
+        bool SigningStarted() const
+        {
+            return signingStarted;
+        }
+
+        void CompleteSigning()
+        {
+            signingCompleted = true;
+            auto connection = pendingConnection.lock();
+            pendingConnection = nullptr;
+            ASSERT_THAT(connection, testing::NotNull());
+            connection->ResumeHandshake();
+        }
+
+    private:
+        static CertificatesMbedTlsWithAsynchronousSigning& FromContext(mbedtls_ssl_context* context)
+        {
+            return *static_cast<CertificatesMbedTlsWithAsynchronousSigning*>(mbedtls_ssl_conf_get_async_config_data(mbedtls_ssl_context_get_config(context)));
+        }
+
+        static int Start(mbedtls_ssl_context* context, mbedtls_x509_crt*, mbedtls_md_type_t algorithm, const unsigned char* hash, size_t hashSize)
+        {
+            auto& self = FromContext(context);
+            self.signingStarted = true;
+            self.algorithm = algorithm;
+            self.hash.assign(hash, hash + hashSize);
+            self.pendingConnection = services::ConnectionMbedTls::FromTlsContext(*context);
+            return MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS;
+        }
+
+        static int Resume(mbedtls_ssl_context* context, unsigned char* output, size_t* outputSize, size_t outputCapacity)
+        {
+            auto& self = FromContext(context);
+            if (!self.signingCompleted)
+                return MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS;
+
+            return mbedtls_pk_sign(&self.privateKey, self.algorithm, self.hash.data(), self.hash.size(), output, outputCapacity, outputSize);
+        }
+
+        mbedtls_md_type_t algorithm = MBEDTLS_MD_NONE;
+        std::vector<uint8_t> hash;
+        infra::WeakPtr<services::ConnectionMbedTls> pendingConnection;
+        bool signingStarted = false;
+        bool signingCompleted = false;
+    };
+}
+
+TEST_F(ConnectionMbedTlsTest, server_handshake_waits_for_asynchronous_signature)
+{
+    CertificatesMbedTlsWithAsynchronousSigning asynchronousServerCertificates;
+    asynchronousServerCertificates.AddCertificateAuthority(services::testCaCertificate);
+    asynchronousServerCertificates.AddOwnCertificate(services::testServerCertificate, services::testServerKey, randomDataGenerator);
+
+    services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, asynchronousServerCertificates, randomDataGenerator);
+    services::ConnectionFactoryWithNameResolverMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1> tlsNetworkClient(nameResolverNetwork, clientCertificates, randomDataGenerator);
+    infra::SharedPtr<void> listener = tlsNetworkServer.Listen(1234, serverObserverFactory);
+
+    EXPECT_CALL(clientByNameObserverFactory, Hostname()).WillRepeatedly(testing::Return("es.philips.local"));
+    EXPECT_CALL(clientByNameObserverFactory, Port()).WillOnce(testing::Return(1234));
+    tlsNetworkClient.Connect(clientByNameObserverFactory);
+
+    infra::SharedOptional<services::ConnectionObserverStub> observer1;
+    infra::SharedOptional<services::ConnectionObserverStub> observer2;
+    EXPECT_CALL(serverObserverFactory, ConnectionAccepted(testing::_, testing::_))
+        .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver, services::IPAddress address)
+            {
+                createdObserver(observer1.Emplace());
+            }));
+    EXPECT_CALL(clientByNameObserverFactory, ConnectionEstablished(testing::_))
+        .WillOnce(testing::Invoke([&](infra::AutoResetFunction<void(infra::SharedPtr<services::ConnectionObserver> connectionObserver)> createdObserver)
+            {
+                createdObserver(observer2.Emplace());
+            }));
+    ExecuteAllActions();
+    EXPECT_TRUE(asynchronousServerCertificates.SigningStarted());
+
+    observer2->SendData(std::vector<uint8_t>{ 1, 2, 3, 4 });
+    ExecuteAllActions();
+    EXPECT_TRUE(observer1->receivedData.empty());
+
+    asynchronousServerCertificates.CompleteSigning();
+    ExecuteAllActions();
+    EXPECT_EQ((std::vector<uint8_t>{ 1, 2, 3, 4 }), observer1->receivedData);
+
+    observer1->SendData(std::vector<uint8_t>{ 5, 6, 7, 8 });
+    ExecuteAllActions();
+    EXPECT_EQ((std::vector<uint8_t>{ 5, 6, 7, 8 }), observer2->receivedData);
+
+    observer1->Subject().AbortAndDestroy();
+}
+#endif
+
 TEST_F(ConnectionMbedTlsTest, reopen_connection)
 {
     services::ConnectionFactoryMbedTls::WithMaxConnectionsListenersAndConnectors<2, 1, 0> tlsNetworkServer(loopBackNetwork, serverCertificates, randomDataGenerator);
