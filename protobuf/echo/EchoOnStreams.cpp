@@ -10,6 +10,7 @@
 #include "protobuf/echo/Echo.hpp"
 #include "protobuf/echo/EchoErrorPolicy.hpp"
 #include "protobuf/echo/Serialization.hpp"
+#include "services/tracer/GlobalTracer.hpp"
 #include <cassert>
 #include <cstdint>
 #include <limits>
@@ -138,6 +139,7 @@ namespace services
 
     void EchoOnStreams::ReleaseDeserializer()
     {
+        services::GlobalTracer().Trace() << ">>> Echo end";
         methodDeserializer = nullptr;
     }
 
@@ -198,6 +200,7 @@ namespace services
         {
             sendingProxy = nullptr;
             methodSerializer = nullptr;
+            services::GlobalTracer().Trace() << "<<< Echo end";
             TryGrantSend();
         }
     }
@@ -245,6 +248,7 @@ namespace services
         else
         {
             limitedReader.emplace(*bufferedReader, std::get<infra::PartialProtoLengthDelimited>(contents).length);
+            services::GlobalTracer().Trace() << ">>> Echo start: serviceId=" << serviceId << ", methodId=" << methodId;
             StartMethod(serviceId, methodId, std::get<infra::PartialProtoLengthDelimited>(contents).length);
 
             if (formatErrorPolicy.Failed())

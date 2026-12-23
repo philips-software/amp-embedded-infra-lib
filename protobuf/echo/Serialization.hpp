@@ -5,6 +5,7 @@
 #include "infra/util/SharedOptional.hpp"
 #include "protobuf/echo/ProtoMessageReceiver.hpp"
 #include "protobuf/echo/ProtoMessageSender.hpp"
+#include "services/tracer/GlobalTracer.hpp"
 
 namespace services
 {
@@ -292,6 +293,8 @@ namespace services
             infra::DataOutputStream::WithWriter<infra::CountingStreamWriter> countingStream(saveStateStorage);
             infra::ProtoFormatter countingFormatter{ countingStream };
             message.Serialize(countingFormatter);
+
+            services::GlobalTracer().Trace() << "<<< Echo start: serviceId=" << serviceId << ", methodId=" << methodId;
 
             infra::ProtoFormatter formatter(stream);
             formatter.PutVarInt(serviceId);
