@@ -109,6 +109,10 @@ namespace services
 
             mbedtls_ssl_set_bio(&sslContext, this, &ConnectionMbedTls::StaticSslSend, &ConnectionMbedTls::StaticSslReceive, nullptr);
 
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+            mbedtls_ssl_set_user_data_p(&sslContext, this);
+#endif
+
             TryAllocateEncryptedSendStream();
         }
     }
@@ -167,6 +171,17 @@ namespace services
 
     void ConnectionMbedTls::DataReceived()
     {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        if (tlsFailed || destructed)
+            return;
+
+        if (asynchronousOperationPending)
+        {
+            receivePending = true;
+            return;
+        }
+#endif
+
         std::size_t startSize = receiveBuffer.size();
 
         while (!receiveBuffer.full())
@@ -177,6 +192,15 @@ namespace services
 
             sslReceiveProvidedData = false;
             int result = mbedtls_ssl_read(&sslContext, buffer.begin(), buffer.size());
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+            if (result == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS)
+            {
+                receiveBuffer.resize(newBufferStart);
+                asynchronousOperationPending = true;
+                receivePending = true;
+                break;
+            }
+#endif
             if (result == MBEDTLS_ERR_SSL_WANT_WRITE || result == MBEDTLS_ERR_SSL_WANT_READ)
             {
                 receiveBuffer.resize(newBufferStart);
@@ -206,6 +230,9 @@ namespace services
             }
             else if (result < 0)
             {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+                tlsFailed = true;
+#endif
                 encryptedSendWriter = nullptr;
                 TlsReadFailure(result);
                 ConnectionObserver::Subject().AbortAndDestroy();
@@ -237,6 +264,29 @@ namespace services
 
         ConnectionWithHostname::Detach();
     }
+
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+    infra::WeakPtr<ConnectionMbedTls> ConnectionMbedTls::FromTlsContext(mbedtls_ssl_context& context)
+    {
+        auto* connection = static_cast<ConnectionMbedTls*>(mbedtls_ssl_get_user_data_p(&context));
+        really_assert(connection != nullptr);
+        return connection->WeakFromThis();
+    }
+
+    void ConnectionMbedTls::ResumeHandshake()
+    {
+        if (destructed || !asynchronousOperationPending)
+            return;
+
+        asynchronousOperationPending = false;
+        TrySend();
+        if (!destructed && !tlsFailed && !asynchronousOperationPending && receivePending)
+        {
+            receivePending = false;
+            DataReceived();
+        }
+    }
+#endif
 
     void ConnectionMbedTls::Close()
     {
@@ -405,12 +455,24 @@ namespace services
 
     void ConnectionMbedTls::TrySend()
     {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        if (tlsFailed || asynchronousOperationPending)
+            return;
+#endif
+
         while (!destructed && (initialHandshake || sending))
         {
             infra::ConstByteRange range = infra::MakeRange(sendBuffer);
             int result = initialHandshake
                              ? mbedtls_ssl_handshake(&sslContext)
                              : mbedtls_ssl_write(&sslContext, range.begin(), range.size());
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+            if (result == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS)
+            {
+                asynchronousOperationPending = true;
+                return;
+            }
+#endif
             if (result == MBEDTLS_ERR_SSL_WANT_WRITE || result == MBEDTLS_ERR_SSL_WANT_READ)
                 return;
             else if (result == MBEDTLS_ERR_SSL_BAD_INPUT_DATA) // Precondition failure
@@ -428,6 +490,9 @@ namespace services
 #endif
             else if (result < 0)
             {
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+                tlsFailed = true;
+#endif
                 encryptedSendWriter = nullptr;
                 TlsWriteFailure(result);
                 // Since TrySend may be invoked from the destructor of StreamWriterMbedTls, and since ConnectionMbedTls holds the storage of that stream writer,

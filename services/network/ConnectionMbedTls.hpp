@@ -65,6 +65,11 @@ namespace services
 
         void CreatedObserver(infra::SharedPtr<services::ConnectionObserver> connectionObserver);
 
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        static infra::WeakPtr<ConnectionMbedTls> FromTlsContext(mbedtls_ssl_context& context);
+        void ResumeHandshake();
+#endif
+
         // Implementation of ConnectionObserver
         void SendStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer) override;
         void DataReceived() override;
@@ -160,6 +165,11 @@ namespace services
         bool closing = false;
         bool aborting = false;
         bool destructed = false;
+#if defined(MBEDTLS_SSL_ASYNC_PRIVATE)
+        bool asynchronousOperationPending = false;
+        bool receivePending = false;
+        bool tlsFailed = false;
+#endif
     };
 
     using AllocatorConnectionMbedTls = infra::SharedObjectAllocator<ConnectionMbedTls,
