@@ -203,6 +203,7 @@ TEST_F(EchoPolicyDiffieHellmanTest, reset_cancels_request_waiting_for_key_establ
     EXPECT_CALL(lowerRight, Reset());
     echoOnSesameRight.Reset();
     EXPECT_THAT(serviceProxy.CurrentRequestedSize(), testing::Eq(0));
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
 
     Initialized();
 

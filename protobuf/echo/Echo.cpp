@@ -55,6 +55,11 @@ namespace services
         echo.CancelRequestSend(*this);
     }
 
+    bool ServiceProxy::PendingRequestSend() const
+    {
+        return onGranted != nullptr;
+    }
+
     uint32_t ServiceProxy::MaxMessageSize() const
     {
         return maxMessageSize;
@@ -86,5 +91,10 @@ namespace services
     void EchoPolicy::CancelRequestSend(ServiceProxy& proxy)
     {
         really_assert(PendingRequestSend(proxy));
+    }
+
+    infra::SharedPtr<MethodSerializer> Echo::GrantSendTo(ServiceProxy& serviceProxy)
+    {
+        return serviceProxy.GrantSend();
     }
 }
