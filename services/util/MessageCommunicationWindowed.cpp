@@ -42,11 +42,15 @@ namespace services
             }
             case Operation::initResponse:
                 otherAvailableWindow = stream.Extract<infra::LittleEndian<uint16_t>>();
-                initialized = true;
-                infra::EventDispatcher::Instance().Schedule([this]()
-                    {
-                        GetObserver().Initialized();
-                    });
+                // When both sides send an init at the same time, the init of the other side already started this session
+                if (!initialized)
+                {
+                    initialized = true;
+                    infra::EventDispatcher::Instance().Schedule([this]()
+                        {
+                            GetObserver().Initialized();
+                        });
+                }
                 break;
             case Operation::releaseWindow:
                 if (initialized)
