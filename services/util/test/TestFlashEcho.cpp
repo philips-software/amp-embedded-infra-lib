@@ -4,7 +4,9 @@
 #include "protobuf/echo/EchoOnStreams.hpp"
 #include "protobuf/echo/test_doubles/EchoMock.hpp"
 #include "protobuf/echo/test_doubles/EchoSingleLoopback.hpp"
+#include "services/util/EchoOnSesame.hpp"
 #include "services/util/FlashEcho.hpp"
+#include "services/util/test_doubles/SesameMock.hpp"
 #include "gtest/gtest.h"
 
 namespace
@@ -674,4 +676,93 @@ TEST_F(FlashEchoWithEchoOnStreamsTest, stop_after_echo_reset_cancelled_pending_r
         {
             onStopped.callback();
         });
+}
+
+class FlashEchoOnSesameTest
+    : public testing::Test
+{
+public:
+    FlashEchoOnSesameTest()
+    {
+        InitializeEcho();
+    }
+
+    void InitializeEcho()
+    {
+        EXPECT_CALL(sesame, ResetReading());
+        sesame.GetObserver().Initialized();
+    }
+
+    void ResetEcho()
+    {
+        EXPECT_CALL(sesame, ResetReading());
+        EXPECT_CALL(sesame, Reset());
+        echo.Reset();
+    }
+
+    void StartRead()
+    {
+        EXPECT_CALL(delegate, ReadBuffer(testing::_, 1234, testing::_)).WillOnce(testing::SaveArg<2>(&onDone));
+        flash.Read(1234, data.size());
+    }
+
+    void FinishReadAndRequestResponse()
+    {
+        EXPECT_CALL(sesame, MaxSendMessageSize()).WillOnce(testing::Return(1000));
+        EXPECT_CALL(sesame, RequestSendMessage(testing::_));
+        onDone();
+    }
+
+    services::MethodSerializerFactory::OnHeap serializerFactory;
+    testing::StrictMock<services::EchoErrorPolicyMock> errorPolicy;
+    testing::StrictMock<services::SesameMock> sesame;
+    services::EchoOnSesame echo{ sesame, serializerFactory, errorPolicy };
+    testing::StrictMock<hal::CleanFlashMock> delegate;
+    services::FlashEcho flash{ echo, echo, delegate };
+    testing::StrictMock<infra::MockCallback<void()>> onStopped;
+
+    const std::array<uint8_t, 4> data{ 5, 8, 2, 3 };
+    infra::Function<void()> onDone;
+};
+
+TEST_F(FlashEchoOnSesameTest, echo_initialized_again_cancels_pending_response_and_accepts_next_operation)
+{
+    StartRead();
+    FinishReadAndRequestResponse();
+    InitializeEcho();
+
+    StartRead();
+}
+
+TEST_F(FlashEchoOnSesameTest, echo_reset_and_initialized_while_waiting_to_send_response_accepts_next_operation)
+{
+    StartRead();
+    FinishReadAndRequestResponse();
+    ResetEcho();
+    InitializeEcho();
+
+    StartRead();
+}
+
+TEST_F(FlashEchoOnSesameTest, flash_operation_finishing_after_echo_reset_sends_no_response_and_accepts_next_operation)
+{
+    StartRead();
+    ResetEcho();
+    onDone();
+    InitializeEcho();
+
+    StartRead();
+}
+
+TEST_F(FlashEchoOnSesameTest, stop_after_echo_reset_during_flash_operation_finishes_when_flash_operation_is_done)
+{
+    StartRead();
+    ResetEcho();
+    flash.Stop([this]()
+        {
+            onStopped.callback();
+        });
+
+    EXPECT_CALL(onStopped, callback());
+    onDone();
 }
