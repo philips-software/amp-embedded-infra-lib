@@ -1,5 +1,6 @@
 #include "services/util/FlashEcho.hpp"
 #include "infra/util/ReallyAssert.hpp"
+#include "services/tracer/GlobalTracer.hpp"
 #include <algorithm>
 
 namespace services
@@ -65,6 +66,7 @@ namespace services
 
     void FlashEcho::PrepareForFlashOperation(const infra::Function<void()>& onFlashOperationDone)
     {
+        services::GlobalTracer().Trace() << "=== PrepareForFlashOperation";
         really_assert(!busyWithFlash && !busyWithResponse);
         busyWithFlash = true;
         this->onFlashOperationDone = onFlashOperationDone;
@@ -72,6 +74,7 @@ namespace services
 
     void FlashEcho::FlashOperationDone()
     {
+        services::GlobalTracer().Trace() << "=== FlashOperationDone";
         busyWithFlash = false;
 
         if (onStopped)
@@ -84,6 +87,7 @@ namespace services
             busyWithResponse = true;
             flashResult.RequestSend([this]()
                 {
+                    services::GlobalTracer().Trace() << "=== FlashOperationDone done with busyWithResponse";
                     busyWithResponse = false;
                     onFlashOperationDone();
                     MethodDone();
