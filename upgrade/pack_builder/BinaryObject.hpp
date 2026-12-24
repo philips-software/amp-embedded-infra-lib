@@ -56,6 +56,13 @@ namespace application
         RecordTooLongException(const std::string& file, int line);
     };
 
+    class InvalidElfException
+        : public std::runtime_error
+    {
+    public:
+        InvalidElfException(const std::string& file);
+    };
+
     class BinaryObject
     {
     public:
@@ -76,7 +83,7 @@ namespace application
         };
 
     private:
-        std::string SectionName(const std::vector<uint8_t>& data, const uint32_t sectionNameOffset);
+        std::string SectionName(const std::vector<uint8_t>& data, const uint32_t sectionNameOffset, const std::string& fileName);
         void AddLine(const std::string& line, const std::string& fileName, int lineNumber);
         void VerifyNotEndOfFile(const std::string& fileName, int lineNumber) const;
         void InsertLineContents(const LineContents& lineContents);
