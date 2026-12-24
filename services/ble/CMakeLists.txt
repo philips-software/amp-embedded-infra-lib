@@ -31,8 +31,6 @@ target_sources(services.ble PRIVATE
     Dtm.hpp
     Gap.cpp
     Gap.hpp
-    GapPeripheralIntervalDecorator.cpp
-    GapPeripheralIntervalDecorator.hpp
     Gatt.cpp
     Gatt.hpp
     GattClient.cpp
