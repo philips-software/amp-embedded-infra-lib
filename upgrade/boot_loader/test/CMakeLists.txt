@@ -11,6 +11,7 @@ target_link_libraries(upgrade.boot_loader_test PUBLIC
 
 target_sources(upgrade.boot_loader_test PRIVATE
     $<$<BOOL:${EMIL_INCLUDE_MBEDTLS}>:TestDecryptorAes.cpp>
+    TestDecryptorAesTiny.cpp
     TestImageUpgraderEraseSectors.cpp
     TestImageUpgraderFlash.cpp
     TestImageUpgraderSkip.cpp

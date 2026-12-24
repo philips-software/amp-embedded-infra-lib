@@ -1,7 +1,7 @@
 FetchContent_Declare(
     mbedtls
-    GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls
-    GIT_TAG 107ea89daaefb9867ea9121002fbbdf926780e98 # v3.6.2
+    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2
+    URL_HASH SHA256=1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18
 )
 
 set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL On)
@@ -9,7 +9,9 @@ set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL On)
 set(DISABLE_PACKAGE_CONFIG_AND_INSTALL On CACHE INTERNAL "")
 set(ENABLE_TESTING Off CACHE INTERNAL "")
 set(ENABLE_PROGRAMS Off CACHE INTERNAL "")
-set(GEN_FILES Off CACHE INTERNAL "")
+set(GEN_FILES Off CACHE BOOL "Generate Mbed TLS source files")
+
+set(TF_PSA_CRYPTO_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/mbedtls4_crypto_config.h" CACHE INTERNAL "" FORCE)
 
 # mbedtls uses CMAKE_C_COMPILER_ID to determine the type of compiler used.
 # When compiling with clang-cl, mbedtls thinks the clang compiler
@@ -33,10 +35,20 @@ FetchContent_MakeAvailable(mbedtls)
 set(CMAKE_C_COMPILER_ID ${ORIGINAL_C_COMPILER_ID})
 set(CMAKE_CXX_COMPILER_ID ${ORIGINAL_CXX_COMPILER_ID})
 
+if (TARGET tfpsacrypto)
+    set(mbedtls_crypto_target tfpsacrypto)
+    set(mbedtls_config_file "mbedtls/mbedtls4_emil_config.h")
+    add_library(mbedcrypto ALIAS tfpsacrypto)
+    target_include_directories(tfpsacrypto PUBLIC "$<BUILD_INTERFACE:${mbedtls_SOURCE_DIR}/include>")
+else()
+    set(mbedtls_crypto_target mbedcrypto)
+    set(mbedtls_config_file "mbedtls/mbedtls_emil_config.h")
+endif()
+
 function(add_mbedtls_target_properties)
     foreach(target ${ARGN})
         target_compile_definitions(${target} PUBLIC
-            MBEDTLS_CONFIG_FILE="mbedtls/mbedtls_emil_config.h"
+            MBEDTLS_CONFIG_FILE="${mbedtls_config_file}"
         )
 
         # mbedtls is a C library whose targets are also consumed by C++ code.
@@ -88,10 +100,17 @@ function(add_mbedtls_target_properties)
     endforeach()
 endfunction()
 
-add_mbedtls_target_properties(mbedcrypto mbedx509 mbedtls)
-set_target_properties(apidoc lib PROPERTIES FOLDER External/MbedTLS)
+add_mbedtls_target_properties(${mbedtls_crypto_target} mbedx509 mbedtls)
+if (TARGET apidoc)
+    set_target_properties(apidoc lib PROPERTIES FOLDER External/MbedTLS)
+else()
+    set_target_properties(mbedtls-apidoc PROPERTIES FOLDER External/MbedTLS)
+endif()
 
 # Without optimization bignum_core fails to compile due to lack of assembly registers
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(mbedcrypto PRIVATE $<$<CONFIG:Debug,DebugOptimized>:-O2>)
+    target_compile_options(${mbedtls_crypto_target} PRIVATE $<$<CONFIG:Debug,DebugOptimized>:-O2>)
+    if (mbedtls_crypto_target STREQUAL "tfpsacrypto")
+        target_compile_options(builtin PRIVATE $<$<CONFIG:Debug,DebugOptimized>:-O2>)
+    endif()
 endif()

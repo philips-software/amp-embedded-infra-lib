@@ -1,8 +1,14 @@
 #ifndef UPGRADE_DECRYPTOR_AES_MBED_TLS_HPP
 #define UPGRADE_DECRYPTOR_AES_MBED_TLS_HPP
 
-#include "mbedtls/aes.h"
+#include "mbedtls/version.h"
 #include "upgrade/boot_loader/Decryptor.hpp"
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+#include "mbedtls/private/aes.h"
+#else
+#include "mbedtls/aes.h"
+#endif
 
 namespace application
 {
