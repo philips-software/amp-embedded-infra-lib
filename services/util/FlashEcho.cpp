@@ -1,6 +1,7 @@
 #include "services/util/FlashEcho.hpp"
 #include "infra/util/ReallyAssert.hpp"
 #include <algorithm>
+#include <utility>
 
 namespace services
 {
@@ -9,6 +10,12 @@ namespace services
         , flashResult(echo)
         , flash(flash)
     {}
+
+    FlashEcho::FlashEcho(services::Echo& echo, EchoInitialization& echoInitialization, hal::Flash& flash)
+        : FlashEcho(echo, flash)
+    {
+        EchoInitializationObserver::Attach(echoInitialization);
+    }
 
     void FlashEcho::Stop(const infra::Function<void()>& onDone)
     {
@@ -64,6 +71,25 @@ namespace services
             });
     }
 
+    void FlashEcho::Reset()
+    {
+        flashOperationAbandoned = busyWithFlash;
+    }
+
+    void FlashEcho::Initialized()
+    {
+        // Echo no longer expects MethodDone for a method started in the previous session,
+        // and its response must not reach the new session
+        if (busyWithResponse)
+        {
+            if (flashResult.PendingRequestSend())
+                flashResult.CancelRequestSend();
+            busyWithResponse = false;
+        }
+
+        flashOperationAbandoned = busyWithFlash;
+    }
+
     void FlashEcho::PrepareForFlashOperation(const infra::Function<void()>& onFlashOperationDone)
     {
         really_assert(!busyWithFlash && !busyWithResponse);
@@ -75,7 +101,12 @@ namespace services
     {
         busyWithFlash = false;
 
-        if (onStopped)
+        if (std::exchange(flashOperationAbandoned, false))
+        {
+            if (onStopped)
+                onStopped();
+        }
+        else if (onStopped)
         {
             MethodDone();
             onStopped();
