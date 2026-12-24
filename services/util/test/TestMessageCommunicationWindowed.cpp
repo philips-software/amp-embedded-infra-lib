@@ -37,6 +37,11 @@ public:
     void SendInitResponse(uint16_t availableWindow)
     {
         EXPECT_CALL(observer, Initialized());
+        ReceiveInitResponse(availableWindow);
+    }
+
+    void ReceiveInitResponse(uint16_t availableWindow)
+    {
         ReceivedMessage(infra::ConstructBin().Value<uint8_t>(2).Value<infra::LittleEndian<uint16_t>>(availableWindow).Vector());
         ExecuteAllActions();
     }
@@ -51,6 +56,12 @@ public:
     {
         OnSentData(infra::ConstructBin().Value<uint8_t>(1).Value<infra::LittleEndian<uint16_t>>(16).Vector());
         SendInitResponse(availableWindow);
+    }
+
+    void FinishInitializationOfStartedSession(uint16_t availableWindow)
+    {
+        OnSentData(infra::ConstructBin().Value<uint8_t>(1).Value<infra::LittleEndian<uint16_t>>(16).Vector());
+        ReceiveInitResponse(availableWindow);
     }
 
     void ExpectSendInitResponse(uint16_t availableWindow)
@@ -320,7 +331,7 @@ TEST_F(MessageCommunicationWindowedTest, message_discarded_on_init_request_is_no
 
 TEST_F(MessageCommunicationWindowedTest, message_received_after_init_request_is_received)
 {
-    EXPECT_CALL(observer, Initialized()).Times(2);
+    EXPECT_CALL(observer, Initialized());
     ReceivedMessage(infra::ConstructBin().Value<uint8_t>(1).Value<infra::LittleEndian<uint16_t>>(4).Vector());
     ReceivedMessage(infra::ConstructBin().Value<uint8_t>(2).Value<infra::LittleEndian<uint16_t>>(4).Vector());
     ReceivedMessage(infra::ConstructBin().Value<uint8_t>(4)("ef").Vector());
@@ -410,7 +421,7 @@ TEST_F(MessageCommunicationWindowedTest, init_response_while_sending)
     communication.RequestSendMessage(4);
 
     // operate
-    SendInitResponse(4);
+    ReceiveInitResponse(4);
 
     OnSentData(infra::ConstructBin().Value<uint8_t>(4)({ 1, 2, 3, 4 }).Vector());
 
@@ -426,16 +437,30 @@ TEST_F(MessageCommunicationWindowedTest, received_init_request_while_sending_ini
     SendInitRequest(4);
 
     ExpectSendInitResponse(16);
-    FinishInitialization(12);
+    FinishInitializationOfStartedSession(12);
 
     OnSentInitResponse(16);
+}
+
+TEST_F(MessageCommunicationWindowedTest, init_response_after_init_request_applies_window_without_initializing_again)
+{
+    SendInitRequest(4);
+
+    ExpectSendInitResponse(16);
+    FinishInitializationOfStartedSession(6);
+    OnSentInitResponse(16);
+
+    ExpectSendMessageStream(5);
+    ExpectSendMessageStreamAvailable({ 1, 2, 3, 4 });
+    communication.RequestSendMessage(4);
+    OnSentData(infra::ConstructBin().Value<uint8_t>(4)({ 1, 2, 3, 4 }).Vector());
 }
 
 TEST_F(MessageCommunicationWindowedTest, init_response_while_sending_init_is_ignored)
 {
     SendInitResponse(4);
 
-    FinishInitialization(12);
+    FinishInitializationOfStartedSession(12);
 }
 
 TEST_F(MessageCommunicationWindowedTest, release_window_while_sending_init_is_ignored)
@@ -451,7 +476,7 @@ TEST_F(MessageCommunicationWindowedTest, requesting_message_while_sending_init_r
     SendInitRequest(4);
 
     ExpectSendInitResponse(16);
-    FinishInitialization(12);
+    FinishInitializationOfStartedSession(12);
 
     // operate
     communication.RequestSendMessage(4);
@@ -470,7 +495,7 @@ TEST_F(MessageCommunicationWindowedTest, init_request_while_sending_init_respons
     SendInitRequest(4);
 
     ExpectSendInitResponse(16);
-    FinishInitialization(12);
+    FinishInitializationOfStartedSession(12);
 
     // operate
     SendInitRequest(4);
@@ -487,7 +512,7 @@ TEST_F(MessageCommunicationWindowedTest, release_window_while_sending_init_respo
     SendInitRequest(4);
 
     ExpectSendInitResponse(16);
-    FinishInitialization(12);
+    FinishInitializationOfStartedSession(12);
 
     // operate
     SendReleaseWindow(4);
