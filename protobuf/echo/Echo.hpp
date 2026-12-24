@@ -82,8 +82,6 @@ namespace services
         virtual void SetPolicy(EchoPolicy& policy) = 0;
 
     protected:
-        static void ForwardRequestSend(Echo& echo, ServiceProxy& serviceProxy);
-        static void ForwardCancelRequestSend(Echo& echo, ServiceProxy& serviceProxy);
         static infra::SharedPtr<MethodSerializer> GrantSendTo(ServiceProxy& serviceProxy);
 
     private:

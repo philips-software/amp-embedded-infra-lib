@@ -93,16 +93,6 @@ namespace services
         really_assert(PendingRequestSend(proxy));
     }
 
-    void Echo::ForwardRequestSend(Echo& echo, ServiceProxy& serviceProxy)
-    {
-        echo.RequestSend(serviceProxy);
-    }
-
-    void Echo::ForwardCancelRequestSend(Echo& echo, ServiceProxy& serviceProxy)
-    {
-        echo.CancelRequestSend(serviceProxy);
-    }
-
     infra::SharedPtr<MethodSerializer> Echo::GrantSendTo(ServiceProxy& serviceProxy)
     {
         return serviceProxy.GrantSend();

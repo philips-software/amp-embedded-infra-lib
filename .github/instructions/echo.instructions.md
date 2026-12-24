@@ -1,5 +1,5 @@
 ---
-description: "Echo send cancellation and service shutdown. Use when changing or reviewing Echo, its policies and decorators, or services and proxies that send through Echo."
+description: "Echo send cancellation and service shutdown. Use when changing or reviewing Echo, its policies, or services and proxies that send through Echo."
 applyTo: "protobuf/echo/**, services/**/*Echo*, services/echo_console/**"
 ---
 
@@ -10,7 +10,8 @@ All rules in this file are mandatory.
 ## Cancellation
 
 - Resetting Echo or its policy can cancel a send without notifying the service that requested it. A service's own flag can therefore outlive its request. Check `ServiceProxy::PendingRequestSend()` before cancelling during stop or cleanup.
-- When Echo, a policy, or a decorator drops a send request that it holds, for example on reset, cancel it with `ServiceProxy::CancelRequestSend()`. `ServiceProxy::PendingRequestSend()` relies on this; a request dropped any other way stays pending.
+- When Echo or a policy drops a send request that it holds, for example on reset, cancel it with `ServiceProxy::CancelRequestSend()`. `ServiceProxy::PendingRequestSend()` relies on this; a request dropped any other way stays pending.
+- To hold sends back, for example in a test, use an `EchoPolicy` such as `DeferredSendEchoPolicy`. An `Echo` cannot forward send requests to another `Echo`.
 
 ## Service shutdown
 
