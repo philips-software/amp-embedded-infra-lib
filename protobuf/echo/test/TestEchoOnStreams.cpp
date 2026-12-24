@@ -34,6 +34,16 @@ namespace services
         {
             return EchoOnStreams::GrantSend(proxy);
         }
+
+        void InheritedMethodContents(infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+        {
+            EchoOnStreams::MethodContents(std::move(reader));
+        }
+
+        void InheritedReleaseDeserializer()
+        {
+            EchoOnStreams::ReleaseDeserializer();
+        }
     };
 
     class EchoPolicyMock
@@ -49,6 +59,42 @@ class EchoOnStreamsTest
     : public testing::Test
 {
 public:
+    void UseInheritedReceiveHandling()
+    {
+        EXPECT_CALL(echo, StartingMethod(testing::_, testing::_, testing::_)).WillRepeatedly(testing::Invoke([](uint32_t serviceId, uint32_t methodId, infra::SharedPtr<services::MethodDeserializer>&& deserializer)
+            {
+                return std::move(deserializer);
+            }));
+        EXPECT_CALL(echo, MethodContents(testing::_)).WillRepeatedly(testing::Invoke([this](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
+            {
+                echo.InheritedMethodContents(std::move(reader));
+            }));
+        EXPECT_CALL(echo, ReleaseDeserializer()).WillRepeatedly(testing::Invoke([this]()
+            {
+                echo.InheritedReleaseDeserializer();
+            }));
+    }
+
+    void ReceiveData(const std::vector<uint8_t>& newReceivedData)
+    {
+        receivedData = newReceivedData;
+        echo.DataReceived(reader.Emplace(infra::MakeRange(receivedData)));
+    }
+
+    void ExpectMethodDone(uint32_t value)
+    {
+        EXPECT_CALL(service, Method(value)).WillOnce(testing::Invoke([this]()
+            {
+                service.MethodDone();
+            }));
+    }
+
+    const std::vector<uint8_t> partOfHeader{ 1, (1 << 3) | 2 };
+    const std::vector<uint8_t> headerAndPartOfContents{ 1, (1 << 3) | 2, 2, 8 };
+    const std::vector<uint8_t> methodWithValue5{ 1, (1 << 3) | 2, 2, 8, 5 };
+    const std::vector<uint8_t> methodWithValue6{ 1, (1 << 3) | 2, 2, 8, 6 };
+
+    std::vector<uint8_t> receivedData;
     infra::SharedOptional<infra::ByteInputStreamReader> reader;
     testing::StrictMock<services::EchoErrorPolicyMock> errorPolicy;
     services::MethodSerializerFactory::ForServices<services::ServiceStub>::AndProxies<services::ServiceStubProxy> serializerFactory;
@@ -113,6 +159,77 @@ TEST_F(EchoOnStreamsTest, ReleaseReader_with_data_in_buffer)
     echo.DataReceived(reader.Emplace(infra::MakeRange(data)));
 
     echo.ReleaseReader();
+}
+
+TEST_F(EchoOnStreamsTest, Initialized_discards_partially_received_method_contents)
+{
+    UseInheritedReceiveHandling();
+    ReceiveData(headerAndPartOfContents);
+
+    echo.Initialized();
+
+    ExpectMethodDone(6);
+    ReceiveData(methodWithValue6);
+}
+
+TEST_F(EchoOnStreamsTest, Initialized_discards_partially_received_header)
+{
+    UseInheritedReceiveHandling();
+    ReceiveData(partOfHeader);
+
+    echo.Initialized();
+
+    ExpectMethodDone(6);
+    ReceiveData(methodWithValue6);
+}
+
+TEST_F(EchoOnStreamsTest, Initialized_keeps_executing_method_until_MethodDone)
+{
+    UseInheritedReceiveHandling();
+    EXPECT_CALL(service, Method(5));
+    ReceiveData(methodWithValue5);
+
+    echo.Initialized();
+    ReceiveData(methodWithValue6);
+
+    ExpectMethodDone(6);
+    service.MethodDone();
+}
+
+TEST_F(EchoOnStreamsTest, Initialized_twice_after_interrupted_send_does_not_block_next_send)
+{
+    const std::array<services::Message, 4> messages{ 5, 6, 7, 8 };
+
+    EXPECT_CALL(echo, RequestSendStream(testing::_)).Times(2);
+    serviceProxy.RequestSend([this, &messages]()
+        {
+            serviceProxy.MethodRepeatedMessage(infra::MakeRange(messages));
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    std::array<uint8_t, 7> firstPart{};
+    infra::SharedOptional<infra::ByteOutputStreamWriter> firstWriter;
+    echo.SendStreamAvailable(firstWriter.Emplace(infra::MakeRange(firstPart)));
+
+    echo.Initialized();
+    echo.SendStreamAvailable(writer.Emplace(data));
+    echo.Initialized();
+
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            serviceProxy.MethodNoParameter();
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    echo.SendStreamAvailable(writer.Emplace(data));
+    EXPECT_THAT(data, testing::ElementsAre(1, 26, 0));
 }
 
 TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
