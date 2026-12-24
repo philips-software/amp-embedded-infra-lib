@@ -6,9 +6,10 @@
 
 namespace services
 {
-    SesameWindowed::SesameWindowed(infra::BoundedDeque<uint8_t>& receivedMessage, uint8_t splitBuffers, SesameEncoded& delegate, SesameInitializer& sesameInitializer)
+    SesameWindowed::SesameWindowed(infra::BoundedDeque<uint8_t>& redReceivedMessage, infra::BoundedDeque<uint8_t>& blueReceivedMessage, uint8_t splitBuffers, SesameEncoded& delegate, SesameInitializer& sesameInitializer)
         : SesameEncodedObserver(delegate)
-        , receivedMessage(receivedMessage)
+        , redChannel(redReceivedMessage)
+        , blueChannel(blueReceivedMessage)
         , splitBuffers(splitBuffers)
         , sesameInitializer(sesameInitializer)
         , ownBufferSize(static_cast<uint16_t>(SesameEncodedObserver::Subject().MaxSendMessageSize()))
@@ -18,10 +19,68 @@ namespace services
         state->Request();
     }
 
-    void SesameWindowed::RequestSendMessage(std::size_t size)
+    void SesameWindowed::RequestSendMessage(std::size_t size, SesameChannel channel)
     {
         assert(size <= MaxSendMessageSize());
+        requestedSendMessageChannel = channel;
         state->RequestSendMessage(size);
+    }
+
+    SesameWindowed::Operation SesameWindowed::ToMessageOperation(SesameChannel channel)
+    {
+        static_assert(static_cast<uint8_t>(SesameChannel::red) == 0);
+        static_assert(static_cast<uint8_t>(SesameChannel::blue) == 1);
+        static_assert(static_cast<uint8_t>(Operation::messageRed) + 2 == static_cast<uint8_t>(Operation::messageBlue));
+        return static_cast<Operation>(static_cast<uint8_t>(Operation::messageRed) + 2 * static_cast<uint8_t>(channel));
+    }
+
+    SesameChannel SesameWindowed::ToChannel(Operation operation)
+    {
+        static_assert(static_cast<uint8_t>(SesameChannel::red) == 0);
+        static_assert(static_cast<uint8_t>(SesameChannel::blue) == 1);
+        static_assert(static_cast<uint8_t>(Operation::messageRed) + 2 == static_cast<uint8_t>(Operation::messageBlue));
+        return static_cast<SesameChannel>((static_cast<uint8_t>(operation) - static_cast<uint8_t>(Operation::messageRed)) / 2);
+    }
+
+    SesameWindowed::Operation SesameWindowed::ToReleaseWindowOperation(SesameChannel channel)
+    {
+        return channel == SesameChannel::red ? Operation::releaseWindowRed : Operation::releaseWindowBlue;
+    }
+
+    SesameWindowed::Channel::Channel(infra::BoundedDeque<uint8_t>& receivedMessage)
+        : receivedMessage(receivedMessage)
+    {}
+
+    void SesameWindowed::Channel::Reset()
+    {
+        currentReceiveMessageSize = 0;
+        currentReceiveMessageReader = std::nullopt;
+        readerAccess.SetAction(infra::emptyFunction);
+        otherAvailableWindow = 0;
+        releasedWindow = 0;
+        controlReleasedWindow = 0;
+        requestedSendMessageSize = std::nullopt;
+        receivedMessage.clear();
+    }
+
+    void SesameWindowed::Channel::ResetReading()
+    {
+        readerAccess.SetAction([this]()
+            {
+                currentReceiveMessageReader = std::nullopt;
+                currentReceiveMessageSize = 0;
+                receivedMessage.clear();
+            });
+    }
+
+    bool SesameWindowed::Channel::Receiving() const
+    {
+        return currentReceiveMessageReader != std::nullopt || readerAccess.Referenced();
+    }
+
+    bool SesameWindowed::Channel::HasSavedMessages() const
+    {
+        return !receivedMessage.empty();
     }
 
     std::size_t SesameWindowed::MaxSendMessageSize() const
@@ -33,29 +92,25 @@ namespace services
     void SesameWindowed::Reset()
     {
         SesameEncodedObserver::Subject().Reset();
-        assert(currentReceiveMessageReader == std::nullopt);
-        assert(!readerAccess.Referenced());
+        assert(!redChannel.Receiving());
+        assert(!blueChannel.Receiving());
         initialized = false;
         requestingInitialization = false;
         sentInitResponse = false;
-        otherAvailableWindow = 0;
         maxUsableBufferSize = 0;
-        releasedWindow = 0;
         sendInitResponse = false;
         sending = false;
-        requestedSendMessageSize.reset();
+        requestedSendMessageChannel = SesameChannel::red;
+        redChannel.Reset();
+        blueChannel.Reset();
         // Now wait for an init message to be received; use state Operational for this
         state.Emplace<StateOperational>(*this);
     }
 
     void SesameWindowed::ResetReading()
     {
-        readerAccess.SetAction([this]()
-            {
-                currentReceiveMessageReader = std::nullopt;
-                currentReceiveMessageSize = 0;
-                receivedMessage.clear();
-            });
+        redChannel.ResetReading();
+        blueChannel.ResetReading();
     }
 
     void SesameWindowed::ReceivedInit(uint16_t newWindow)
@@ -64,7 +119,7 @@ namespace services
     void SesameWindowed::ReceivedInitResponse(uint16_t newWindow)
     {}
 
-    void SesameWindowed::ReceivedReleaseWindow(uint16_t oldWindow, uint16_t newWindow)
+    void SesameWindowed::ReceivedReleaseWindow([[maybe_unused]] SesameChannel channel, [[maybe_unused]] uint16_t oldWindow, [[maybe_unused]] uint16_t newWindow)
     {}
 
     void SesameWindowed::ForwardingReceivedMessage(infra::StreamReaderWithRewinding& reader)
@@ -76,13 +131,13 @@ namespace services
     void SesameWindowed::SendingInitResponse(uint16_t newWindow)
     {}
 
-    void SesameWindowed::SendingReleaseWindow(uint16_t deltaWindow)
+    void SesameWindowed::SendingReleaseWindow([[maybe_unused]] SesameChannel channel, [[maybe_unused]] uint16_t deltaWindow)
     {}
 
-    void SesameWindowed::SendingMessage(infra::StreamWriter& writer)
+    void SesameWindowed::SendingMessage([[maybe_unused]] infra::StreamWriter& writer, [[maybe_unused]] SesameChannel channel)
     {}
 
-    void SesameWindowed::SettingOperational(std::optional<std::size_t> requestedSize, uint16_t releasedWindow, uint16_t otherWindow)
+    void SesameWindowed::SettingOperational([[maybe_unused]] SesameChannel channel, [[maybe_unused]] std::optional<std::size_t> requestedSize, [[maybe_unused]] uint16_t releasedWindow, [[maybe_unused]] uint16_t otherWindow)
     {}
 
     void SesameWindowed::Initialized()
@@ -103,7 +158,8 @@ namespace services
     void SesameWindowed::ReceivedMessage(infra::StreamReaderWithRewinding& reader, std::size_t encodedSize)
     {
         infra::DataInputStream::WithErrorPolicy stream(reader, infra::noFail);
-        switch (stream.Extract<Operation>())
+        auto operation = stream.Extract<Operation>();
+        switch (operation)
         {
             case Operation::init:
             {
@@ -113,7 +169,8 @@ namespace services
                 requestingInitialization = true;
                 sesameInitializer.InitializationRequested([this, window]()
                     {
-                        otherAvailableWindow = window;
+                        redChannel.otherAvailableWindow = window;
+                        blueChannel.otherAvailableWindow = window;
                         sendInitResponse = true;
                         requestingInitialization = false;
                         ReceivedInitialize();
@@ -122,27 +179,40 @@ namespace services
                 break;
             }
             case Operation::initResponse:
-                otherAvailableWindow = stream.Extract<infra::LittleEndian<uint16_t>>();
-                ReceivedInitResponse(otherAvailableWindow);
-                releasedWindow = static_cast<uint16_t>(encodedSize);
+            {
+                auto window = stream.Extract<infra::LittleEndian<uint16_t>>();
+                redChannel.otherAvailableWindow = window;
+                blueChannel.otherAvailableWindow = window;
+                ReceivedInitResponse(window);
+                redChannel.controlReleasedWindow = static_cast<uint16_t>(encodedSize);
                 sesameInitializer.InitInformationReceived(reader);
                 // When peers send an init message at the same time, both will respond with an init response.
                 // In that case, the first init response received will already trigger ReceivedInitialize()
                 if (!sentInitResponse && !requestingInitialization)
                     ReceivedInitialize();
                 break;
-            case Operation::releaseWindow:
+            }
+            case Operation::releaseWindowRed:
+            case Operation::releaseWindowBlue:
                 if (initialized)
                 {
-                    releasedWindow += encodedSize;
-                    auto oldOtherAvailableWindow = otherAvailableWindow;
-                    otherAvailableWindow += stream.Extract<infra::LittleEndian<uint16_t>>();
-                    ReceivedReleaseWindow(oldOtherAvailableWindow, otherAvailableWindow);
+                    auto channel = operation == Operation::releaseWindowRed ? SesameChannel::red : SesameChannel::blue;
+                    auto& channelAdministration = ChannelFor(channel);
+                    channelAdministration.controlReleasedWindow += encodedSize;
+                    auto oldOtherAvailableWindow = channelAdministration.otherAvailableWindow;
+                    channelAdministration.otherAvailableWindow += stream.Extract<infra::LittleEndian<uint16_t>>();
+                    ReceivedReleaseWindow(channel, oldOtherAvailableWindow, channelAdministration.otherAvailableWindow);
                 }
                 break;
-            case Operation::message:
+            case Operation::messageRed:
+            case Operation::messageBlue:
                 if (initialized)
-                    SaveReceivedMessage(reader, encodedSize);
+                {
+                    auto channel = ToChannel(operation);
+                    auto& channelAdministration = ChannelFor(channel);
+                    SaveReceivedMessage(reader, encodedSize, channelAdministration);
+                    TryForwardReceivedMessage(channelAdministration, channel);
+                }
                 break;
         }
 
@@ -151,69 +221,135 @@ namespace services
 
     void SesameWindowed::ReceivedInitialize()
     {
-        maxUsableBufferSize = std::min<uint16_t>(SesameEncodedObserver::Subject().MaxSendMessageSize(), otherAvailableWindow);
+        maxUsableBufferSize = std::min<uint16_t>(SesameEncodedObserver::Subject().MaxSendMessageSize(), redChannel.otherAvailableWindow);
         initialized = true;
         GetObserver().Initialized();
     }
 
-    void SesameWindowed::SaveReceivedMessage(infra::StreamReader& reader, std::size_t encodedSize)
+    SesameWindowed::Channel& SesameWindowed::ChannelFor(SesameChannel channel)
+    {
+        if (channel == SesameChannel::red)
+            return redChannel;
+        else
+            return blueChannel;
+    }
+
+    const SesameWindowed::Channel& SesameWindowed::ChannelFor(SesameChannel channel) const
+    {
+        if (channel == SesameChannel::red)
+            return redChannel;
+        else
+            return blueChannel;
+    }
+
+    uint16_t SesameWindowed::ReleasedWindow(SesameChannel channel) const
+    {
+        const auto& channelAdministration = ChannelFor(channel);
+        return channelAdministration.controlReleasedWindow + channelAdministration.releasedWindow;
+    }
+
+    void SesameWindowed::SaveReceivedMessage(infra::StreamReader& reader, std::size_t encodedSize, Channel& channelAdministration)
     {
         auto payloadSize = static_cast<uint16_t>(reader.Available());
         really_assert(encodedSize >= payloadSize + minimumEncodingOverhead && encodedSize - payloadSize - minimumEncodingOverhead <= std::numeric_limits<uint8_t>::max());
 
-        infra::BoundedDequeOutputStream stream(receivedMessage);
+        infra::BoundedDequeOutputStream stream(channelAdministration.receivedMessage);
 
         stream << payloadSize << static_cast<uint8_t>(encodedSize - payloadSize - minimumEncodingOverhead);
         while (!reader.Empty())
             stream << reader.ExtractContiguousRange(std::numeric_limits<uint16_t>::max());
-
-        TryForwardReceivedMessage();
     }
 
-    void SesameWindowed::TryForwardReceivedMessage()
+    void SesameWindowed::TryForwardReceivedMessage(Channel& channelAdministration, SesameChannel channel)
     {
-        if (currentReceiveMessageReader == std::nullopt && !receivedMessage.empty())
+        if (channelAdministration.currentReceiveMessageReader == std::nullopt && channelAdministration.HasSavedMessages())
         {
-            infra::BoundedDequeInputStream stream(receivedMessage);
-            currentReceiveMessageSize = stream.Extract<uint16_t>();
-            auto encodedSize = static_cast<uint16_t>(currentReceiveMessageSize + minimumEncodingOverhead + stream.Extract<uint8_t>());
-            receivedMessage.erase(receivedMessage.begin(), receivedMessage.begin() + receivedMessageHeaderSize);
+            infra::BoundedDequeInputStream stream(channelAdministration.receivedMessage);
+            channelAdministration.currentReceiveMessageSize = stream.Extract<uint16_t>();
+            auto encodedSize = static_cast<uint16_t>(channelAdministration.currentReceiveMessageSize + minimumEncodingOverhead + stream.Extract<uint8_t>());
+            channelAdministration.receivedMessage.erase(channelAdministration.receivedMessage.begin(), channelAdministration.receivedMessage.begin() + receivedMessageHeaderSize);
 
-            currentReceiveMessageReader.emplace(std::in_place, receivedMessage, currentReceiveMessageSize);
-            ForwardReceivedMessage(encodedSize);
+            channelAdministration.currentReceiveMessageReader.emplace(std::in_place, channelAdministration.receivedMessage, channelAdministration.currentReceiveMessageSize);
+            ForwardReceivedMessage(channelAdministration, channel, encodedSize);
         }
     }
 
-    void SesameWindowed::ForwardReceivedMessage(uint16_t encodedSize)
+    void SesameWindowed::ForwardReceivedMessage(Channel& channelAdministration, SesameChannel channel, uint16_t encodedSize)
     {
-        readerAccess.SetAction([this, encodedSize]()
+        channelAdministration.readerAccess.SetAction([this, channel, encodedSize]()
             {
-                releasedWindow += encodedSize;
-                currentReceiveMessageReader = std::nullopt;
-                receivedMessage.erase(receivedMessage.begin(), receivedMessage.begin() + currentReceiveMessageSize);
-                TryForwardReceivedMessage();
+                auto& channelAdministration = ChannelFor(channel);
+                channelAdministration.releasedWindow += encodedSize;
+                channelAdministration.currentReceiveMessageReader = std::nullopt;
+                channelAdministration.receivedMessage.erase(channelAdministration.receivedMessage.begin(), channelAdministration.receivedMessage.begin() + channelAdministration.currentReceiveMessageSize);
+                TryForwardReceivedMessage(channelAdministration, channel);
                 SetNextState();
             });
 
-        ForwardingReceivedMessage(*currentReceiveMessageReader);
-        GetObserver().ReceivedMessage(readerAccess.MakeShared(*currentReceiveMessageReader));
+        ForwardingReceivedMessage(*channelAdministration.currentReceiveMessageReader);
+        GetObserver().ReceivedMessage(channelAdministration.readerAccess.MakeShared(*channelAdministration.currentReceiveMessageReader), channel);
+    }
+
+    bool SesameWindowed::HasReceivingChannels() const
+    {
+        return redChannel.Receiving() || blueChannel.Receiving();
+    }
+
+    std::optional<SesameChannel> SesameWindowed::RequestedSendMessageChannel() const
+    {
+        if (RequestedSendMessageSize(nextSendMessageChannel) != std::nullopt
+            && SesameEncodedObserver::Subject().WorstCaseEncodedMessageSize(*RequestedSendMessageSize(nextSendMessageChannel) + 1) + releaseWindowSize <= ChannelFor(nextSendMessageChannel).otherAvailableWindow)
+            return nextSendMessageChannel;
+
+        auto otherChannel = nextSendMessageChannel == SesameChannel::red ? SesameChannel::blue : SesameChannel::red;
+        if (RequestedSendMessageSize(otherChannel) != std::nullopt
+            && SesameEncodedObserver::Subject().WorstCaseEncodedMessageSize(*RequestedSendMessageSize(otherChannel) + 1) + releaseWindowSize <= ChannelFor(otherChannel).otherAvailableWindow)
+            return otherChannel;
+
+        return std::nullopt;
+    }
+
+    std::optional<std::size_t> SesameWindowed::RequestedSendMessageSize(SesameChannel channel) const
+    {
+        return ChannelFor(channel).requestedSendMessageSize;
+    }
+
+    void SesameWindowed::ResetRequestedSendMessage(SesameChannel channel)
+    {
+        ChannelFor(channel).requestedSendMessageSize = std::nullopt;
     }
 
     void SesameWindowed::SetNextState()
     {
         if (!sending && initialized)
         {
+            auto requestedChannel = RequestedSendMessageChannel();
             if (sendInitResponse)
             {
-                if (currentReceiveMessageReader == std::nullopt)
+                if (!HasReceivingChannels())
                     state.Emplace<StateSendingInitResponse>(*this).Request();
             }
-            else if (requestedSendMessageSize != std::nullopt && SesameEncodedObserver::Subject().WorstCaseEncodedMessageSize(*requestedSendMessageSize + 1) + releaseWindowSize <= otherAvailableWindow)
-                state.Emplace<StateSendingMessage>(*this).Request();
-            else if (releasedWindow >= (ownBufferSize - releaseWindowSize) / splitBuffers && releaseWindowSize <= otherAvailableWindow)
-                state.Emplace<StateSendingReleaseWindow>(*this).Request();
+            else if (requestedChannel != std::nullopt)
+                state.Emplace<StateSendingMessage>(*this, *requestedChannel).Request();
             else
-                state.Emplace<StateOperational>(*this);
+            {
+                auto dueRelease = [this](SesameChannel channel)
+                {
+                    return ReleasedWindow(channel) >= (ownBufferSize - releaseWindowSize) / splitBuffers
+                        && releaseWindowSize <= ChannelFor(channel).otherAvailableWindow;
+                };
+                auto releaseChannel = dueRelease(nextSendMessageChannel)
+                    ? std::optional<SesameChannel>(nextSendMessageChannel)
+                    : std::nullopt;
+                auto otherChannel = nextSendMessageChannel == SesameChannel::red ? SesameChannel::blue : SesameChannel::red;
+                if (releaseChannel == std::nullopt && dueRelease(otherChannel))
+                    releaseChannel = otherChannel;
+
+                if (releaseChannel != std::nullopt)
+                    state.Emplace<StateSendingReleaseWindow>(*this, *releaseChannel).Request();
+                else
+                    state.Emplace<StateOperational>(*this);
+            }
         }
     }
 
@@ -225,8 +361,9 @@ namespace services
         : window(window)
     {}
 
-    SesameWindowed::PacketReleaseWindow::PacketReleaseWindow(uint16_t window)
-        : window(window)
+    SesameWindowed::PacketReleaseWindow::PacketReleaseWindow(Operation operation, uint16_t window)
+        : operation(operation)
+        , window(window)
     {}
 
     SesameWindowed::State::State(SesameWindowed& communication)
@@ -240,7 +377,7 @@ namespace services
 
     void SesameWindowed::State::RequestSendMessage(std::size_t size)
     {
-        communication.requestedSendMessageSize = size;
+        communication.ChannelFor(communication.requestedSendMessageChannel).requestedSendMessageSize = size;
     }
 
     void SesameWindowed::State::SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer)
@@ -250,7 +387,6 @@ namespace services
 
     void SesameWindowed::State::MessageSent(std::size_t encodedSize)
     {
-        communication.otherAvailableWindow -= encodedSize;
         communication.sending = false;
         communication.SetNextState();
     }
@@ -298,25 +434,37 @@ namespace services
         infra::DataOutputStream::WithErrorPolicy stream(*writer);
         stream << PacketInitResponse(communication.ownBufferSize) << communication.sesameInitializer.InitInformation();
 
-        communication.releasedWindow = 0;
+        communication.redChannel.controlReleasedWindow = 0;
+        communication.redChannel.releasedWindow = 0;
+        communication.blueChannel.controlReleasedWindow = 0;
+        communication.blueChannel.releasedWindow = 0;
         communication.sendInitResponse = false;
+    }
+
+    void SesameWindowed::StateSendingInitResponse::MessageSent(std::size_t encodedSize)
+    {
+        communication.redChannel.otherAvailableWindow -= encodedSize;
+        communication.sending = false;
+        communication.SetNextState();
     }
 
     SesameWindowed::StateOperational::StateOperational(SesameWindowed& communication)
         : State(communication)
     {
-        communication.SettingOperational(communication.requestedSendMessageSize, communication.releasedWindow, communication.otherAvailableWindow);
+        auto channel = communication.RequestedSendMessageChannel().value_or(communication.requestedSendMessageChannel);
+        communication.SettingOperational(channel, communication.RequestedSendMessageSize(channel), communication.ReleasedWindow(channel), communication.ChannelFor(channel).otherAvailableWindow);
     }
 
     void SesameWindowed::StateOperational::RequestSendMessage(std::size_t size)
     {
-        communication.requestedSendMessageSize = size;
+        communication.ChannelFor(communication.requestedSendMessageChannel).requestedSendMessageSize = size;
         communication.SetNextState();
     }
 
-    SesameWindowed::StateSendingMessage::StateSendingMessage(SesameWindowed& communication)
+    SesameWindowed::StateSendingMessage::StateSendingMessage(SesameWindowed& communication, SesameChannel channel)
         : State(communication)
-        , requestedSize(*communication.requestedSendMessageSize + 1)
+        , channel(channel)
+        , requestedSize(*communication.RequestedSendMessageSize(channel) + 1)
     {
         communication.sending = true;
     }
@@ -328,24 +476,26 @@ namespace services
 
     void SesameWindowed::StateSendingMessage::SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer)
     {
-        communication.SendingMessage(*writer);
+        communication.SendingMessage(*writer, channel);
         infra::DataOutputStream::WithErrorPolicy stream(*writer);
-        stream << Operation::message;
+        stream << ToMessageOperation(channel);
 
-        communication.requestedSendMessageSize.reset();
-        communication.GetObserver().SendMessageStreamAvailable(std::move(writer));
+        communication.ResetRequestedSendMessage(channel);
+        communication.GetObserver().SendMessageStreamAvailable(std::move(writer), channel);
     }
 
     void SesameWindowed::StateSendingMessage::MessageSent(std::size_t encodedSize)
     {
-        communication.otherAvailableWindow -= encodedSize;
+        communication.ChannelFor(channel).otherAvailableWindow -= encodedSize;
 
         communication.sending = false;
+        communication.nextSendMessageChannel = channel == SesameChannel::red ? SesameChannel::blue : SesameChannel::red;
         communication.SetNextState();
     }
 
-    SesameWindowed::StateSendingReleaseWindow::StateSendingReleaseWindow(SesameWindowed& communication)
+    SesameWindowed::StateSendingReleaseWindow::StateSendingReleaseWindow(SesameWindowed& communication, SesameChannel channel)
         : State(communication)
+        , channel(channel)
     {
         communication.sending = true;
     }
@@ -357,9 +507,20 @@ namespace services
 
     void SesameWindowed::StateSendingReleaseWindow::SendMessageStreamAvailable(infra::SharedPtr<infra::StreamWriter>&& writer)
     {
-        communication.SendingReleaseWindow(communication.releasedWindow);
+        auto& channelAdministration = communication.ChannelFor(channel);
+        auto releasedWindow = communication.ReleasedWindow(channel);
+        communication.SendingReleaseWindow(channel, releasedWindow);
         infra::DataOutputStream::WithErrorPolicy stream(*writer);
-        stream << PacketReleaseWindow(communication.releasedWindow);
-        communication.releasedWindow = 0;
+        stream << PacketReleaseWindow(ToReleaseWindowOperation(channel), releasedWindow);
+        channelAdministration.controlReleasedWindow = 0;
+        channelAdministration.releasedWindow = 0;
+    }
+
+    void SesameWindowed::StateSendingReleaseWindow::MessageSent(std::size_t encodedSize)
+    {
+        communication.ChannelFor(channel).otherAvailableWindow -= encodedSize;
+        communication.sending = false;
+        communication.nextSendMessageChannel = channel == SesameChannel::red ? SesameChannel::blue : SesameChannel::red;
+        communication.SetNextState();
     }
 }

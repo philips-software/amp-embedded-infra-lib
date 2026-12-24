@@ -14,6 +14,7 @@ namespace services
         FlashEcho(services::Echo& echo, hal::Flash& flash);
 
         void Stop(const infra::Function<void()>& onDone);
+        void Start();
 
         // Implementation of flash::Flash
         void Read(uint32_t address, uint32_t size) override;
@@ -21,6 +22,7 @@ namespace services
         void EraseSectors(uint32_t sector, uint32_t numberOfSectors) override;
 
     private:
+        bool DropRequestWhenStopped();
         void PrepareForFlashOperation(const infra::Function<void()>& onFlashOperationDone);
         void FlashOperationDone();
 
@@ -30,6 +32,7 @@ namespace services
 
         std::array<uint8_t, flash::WriteRequest::contentsSize> buffer;
 
+        bool stopped = false;
         bool busyWithFlash = false;
         bool busyWithResponse = false;
         infra::Function<void()> onFlashOperationDone;
