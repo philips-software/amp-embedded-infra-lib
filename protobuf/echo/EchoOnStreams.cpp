@@ -12,8 +12,6 @@
 #include "protobuf/echo/Serialization.hpp"
 #include <cassert>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -135,24 +133,13 @@ namespace services
 
         ResetReading();
         receiveBuffer.clear();
-        ReleaseDeserializer();
 
-        if (limitedReaderAccess.Referenced())
-            DiscardReferencedLimitedReader();
-        else
+        // A method that is already executing keeps its deserializer until MethodDone(), so that its MethodDone() does not release a method of the new session
+        if (limitedReader != std::nullopt)
+        {
             limitedReader.reset();
-    }
-
-    void EchoOnStreams::DiscardReferencedLimitedReader()
-    {
-        // limitedReader is still referenced, so it is destroyed when released; its input is destroyed already, so until then it gives no data
-        limitedReader->ResetLength(0);
-        limitedReader->SwitchInput(emptyReader);
-        limitedReaderAccess.SetAction([this]()
-            {
-                limitedReader.reset();
-                DataReceivedInReader();
-            });
+            ReleaseDeserializer();
+        }
     }
 
     void EchoOnStreams::ReleaseDeserializer()
@@ -193,6 +180,7 @@ namespace services
         if (skipNextStream)
         {
             skipNextStream = false;
+            partlySent = false;
             TryGrantSend();
         }
         else
@@ -223,7 +211,7 @@ namespace services
 
     void EchoOnStreams::DataReceivedInReader()
     {
-        if (limitedReader != std::nullopt && readerPtr != nullptr && !limitedReaderAccess.Referenced())
+        if (limitedReader != std::nullopt && readerPtr != nullptr)
             ContinueReceiveMessage();
 
         while (readerPtr != nullptr && methodDeserializer == nullptr && !limitedReaderAccess.Referenced())

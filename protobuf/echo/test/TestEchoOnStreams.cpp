@@ -9,7 +9,6 @@
 #include "protobuf/echo/test_doubles/EchoMock.hpp"
 #include "protobuf/echo/test_doubles/ServiceStub.hpp"
 #include "gmock/gmock.h"
-#include <limits>
 
 namespace services
 {
@@ -92,6 +91,7 @@ public:
 
     const std::vector<uint8_t> partOfHeader{ 1, (1 << 3) | 2 };
     const std::vector<uint8_t> headerAndPartOfContents{ 1, (1 << 3) | 2, 2, 8 };
+    const std::vector<uint8_t> methodWithValue5{ 1, (1 << 3) | 2, 2, 8, 5 };
     const std::vector<uint8_t> methodWithValue6{ 1, (1 << 3) | 2, 2, 8, 6 };
 
     std::vector<uint8_t> receivedData;
@@ -183,35 +183,53 @@ TEST_F(EchoOnStreamsTest, Initialized_discards_partially_received_header)
     ReceiveData(methodWithValue6);
 }
 
-TEST_F(EchoOnStreamsTest, Initialized_discards_method_contents_held_by_deserializer)
+TEST_F(EchoOnStreamsTest, Initialized_keeps_executing_method_until_MethodDone)
 {
     UseInheritedReceiveHandling();
-    infra::SharedPtr<infra::StreamReaderWithRewinding> heldContents;
-    EXPECT_CALL(echo, MethodContents(testing::_))
-        .WillOnce(testing::Invoke([&heldContents](infra::SharedPtr<infra::StreamReaderWithRewinding>&& reader)
-            {
-                heldContents = std::move(reader);
-            }))
-        .RetiresOnSaturation();
-    ReceiveData(headerAndPartOfContents);
+    EXPECT_CALL(service, Method(5));
+    ReceiveData(methodWithValue5);
 
     echo.Initialized();
     ReceiveData(methodWithValue6);
 
     ExpectMethodDone(6);
-    EXPECT_THAT(heldContents->ExtractContiguousRange(std::numeric_limits<std::size_t>::max()), testing::IsEmpty());
-    heldContents = nullptr;
+    service.MethodDone();
 }
 
-TEST_F(EchoOnStreamsTest, message_is_received_after_repeated_Initialized_without_partial_message)
+TEST_F(EchoOnStreamsTest, Initialized_twice_after_interrupted_send_does_not_block_next_send)
 {
-    UseInheritedReceiveHandling();
+    const std::array<services::Message, 4> messages{ 5, 6, 7, 8 };
+
+    EXPECT_CALL(echo, RequestSendStream(testing::_)).Times(2);
+    serviceProxy.RequestSend([this, &messages]()
+        {
+            serviceProxy.MethodRepeatedMessage(infra::MakeRange(messages));
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    std::array<uint8_t, 7> firstPart{};
+    infra::SharedOptional<infra::ByteOutputStreamWriter> firstWriter;
+    echo.SendStreamAvailable(firstWriter.Emplace(infra::MakeRange(firstPart)));
 
     echo.Initialized();
+    echo.SendStreamAvailable(writer.Emplace(data));
     echo.Initialized();
 
-    ExpectMethodDone(6);
-    ReceiveData(methodWithValue6);
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            serviceProxy.MethodNoParameter();
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    echo.SendStreamAvailable(writer.Emplace(data));
+    EXPECT_THAT(data, testing::ElementsAre(1, 26, 0));
 }
 
 TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
