@@ -132,8 +132,14 @@ namespace services
         }
 
         ResetReading();
-        limitedReader.reset();
-        ReleaseDeserializer();
+        receiveBuffer.clear();
+
+        // A method that is already executing keeps its deserializer until MethodDone(), so that its MethodDone() does not release a method of the new session
+        if (limitedReader != std::nullopt)
+        {
+            limitedReader.reset();
+            ReleaseDeserializer();
+        }
     }
 
     void EchoOnStreams::ReleaseDeserializer()
@@ -174,6 +180,7 @@ namespace services
         if (skipNextStream)
         {
             skipNextStream = false;
+            partlySent = false;
             TryGrantSend();
         }
         else
