@@ -11,6 +11,14 @@ namespace
                 return std::isspace(c);
             });
     }
+
+    // True when the [offset, offset + size) range lies entirely inside a buffer
+    // of bufferSize bytes. Computed in 64 bits so a wrapping 32-bit sum cannot
+    // smuggle an out-of-range offset past the check.
+    bool RangeWithinBuffer(uint32_t offset, uint32_t size, std::size_t bufferSize)
+    {
+        return static_cast<uint64_t>(offset) + size <= bufferSize;
+    }
 }
 
 namespace application
@@ -43,6 +51,10 @@ namespace application
         : LineException("Record too long", file, line)
     {}
 
+    InvalidElfException::InvalidElfException(const std::string& file)
+        : runtime_error("Invalid ELF file " + file)
+    {}
+
     void BinaryObject::AddHex(const std::vector<std::string>& data, uint32_t offset, const std::string& fileName)
     {
         linearAddress = 0;
@@ -63,14 +75,24 @@ namespace application
 
     void BinaryObject::AddElf(const std::vector<uint8_t>& data, uint32_t offset, const std::string& fileName)
     {
+        if (data.size() < sizeof(elf_header_t))
+            throw InvalidElfException(fileName);
+
         const elf_header_t* header = reinterpret_cast<const elf_header_t*>(&data[0]);
 
         for (uint32_t i = 0; i != header->program_header_entry_count; ++i)
         {
-            const elf_program_header_t* programHeader = reinterpret_cast<const elf_program_header_t*>(&data[header->program_header_offset + header->program_header_entry_size * i]);
+            uint64_t programHeaderOffset = static_cast<uint64_t>(header->program_header_offset) + static_cast<uint64_t>(header->program_header_entry_size) * i;
+            if (programHeaderOffset + sizeof(elf_program_header_t) > data.size())
+                throw InvalidElfException(fileName);
+
+            const elf_program_header_t* programHeader = reinterpret_cast<const elf_program_header_t*>(&data[programHeaderOffset]);
 
             if (programHeader->data_size_in_file == 0 || programHeader->type != 0x1)
                 continue;
+
+            if (!RangeWithinBuffer(programHeader->data_offset, programHeader->data_size_in_file, data.size()))
+                throw InvalidElfException(fileName);
 
             std::vector<uint8_t> programData(std::next(std::begin(data), programHeader->data_offset), std::next(std::begin(data), programHeader->data_offset + programHeader->data_size_in_file));
 
@@ -79,9 +101,18 @@ namespace application
             {
                 for (uint32_t j = 0; j != header->section_header_entry_count; ++j)
                 {
-                    const elf_section_header_t* sectionHeader = reinterpret_cast<const elf_section_header_t*>(&data[header->section_header_offset + header->section_header_entry_size * j]);
-                    if (SectionName(data, sectionHeader->name) == ".isr_vector")
+                    uint64_t sectionHeaderOffset = static_cast<uint64_t>(header->section_header_offset) + static_cast<uint64_t>(header->section_header_entry_size) * j;
+                    if (sectionHeaderOffset + sizeof(elf_section_header_t) > data.size())
+                        throw InvalidElfException(fileName);
+
+                    const elf_section_header_t* sectionHeader = reinterpret_cast<const elf_section_header_t*>(&data[sectionHeaderOffset]);
+                    if (SectionName(data, sectionHeader->name, fileName) == ".isr_vector")
+                    {
+                        // programHeader->data_size_in_file is used as the end offset here, not a size.
+                        if (sectionHeader->data_offset > programHeader->data_size_in_file || programHeader->data_size_in_file > data.size())
+                            throw InvalidElfException(fileName);
                         programData.assign(std::next(std::begin(data), sectionHeader->data_offset), std::next(std::begin(data), programHeader->data_size_in_file));
+                    }
                 }
             }
 
@@ -107,13 +138,33 @@ namespace application
         return memory;
     }
 
-    std::string BinaryObject::SectionName(const std::vector<uint8_t>& data, const uint32_t sectionNameOffset)
+    std::string BinaryObject::SectionName(const std::vector<uint8_t>& data, const uint32_t sectionNameOffset, const std::string& fileName)
     {
         const elf_header_t* header = reinterpret_cast<const elf_header_t*>(&data[0]);
-        const elf_section_header_t* stringSectionHeader = reinterpret_cast<const elf_section_header_t*>(&data[header->section_header_offset + header->section_header_entry_size * header->string_table_index]);
-        uint32_t stringOffset = stringSectionHeader->data_offset + sectionNameOffset;
+        uint64_t stringSectionOffset = static_cast<uint64_t>(header->section_header_offset) + static_cast<uint64_t>(header->section_header_entry_size) * header->string_table_index;
+        if (stringSectionOffset + sizeof(elf_section_header_t) > data.size())
+            throw InvalidElfException(fileName);
 
-        return reinterpret_cast<const char*>(&data[stringOffset]);
+        const elf_section_header_t* stringSectionHeader = reinterpret_cast<const elf_section_header_t*>(&data[stringSectionOffset]);
+        if (!RangeWithinBuffer(stringSectionHeader->data_offset, stringSectionHeader->data_size_in_file, data.size()))
+            throw InvalidElfException(fileName);
+
+        uint64_t stringTableEnd = static_cast<uint64_t>(stringSectionHeader->data_offset) + stringSectionHeader->data_size_in_file;
+        uint64_t stringOffset = static_cast<uint64_t>(stringSectionHeader->data_offset) + sectionNameOffset;
+        if (stringOffset >= stringTableEnd)
+            throw InvalidElfException(fileName);
+
+        // The name must be NUL-terminated inside the string table; an unterminated
+        // name would otherwise read past the table (and past the file) unbounded.
+        const char* name = reinterpret_cast<const char*>(&data[stringOffset]);
+        std::size_t maxLength = static_cast<std::size_t>(stringTableEnd - stringOffset);
+        std::size_t length = 0;
+        while (length < maxLength && name[length] != '\0')
+            ++length;
+        if (length == maxLength)
+            throw InvalidElfException(fileName);
+
+        return std::string(name, length);
     }
 
     void BinaryObject::AddLine(const std::string& line, const std::string& fileName, int lineNumber)
