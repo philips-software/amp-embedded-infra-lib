@@ -2,12 +2,19 @@
 #define SERVICES_SESAME_CRYPTO_MBED_TLS_HPP
 
 #include "infra/util/BoundedVector.hpp"
+#include "mbedtls/pk.h"
+#include "mbedtls/version.h"
+#include "mbedtls/x509_crt.h"
+#include "services/util/SesameCrypto.hpp"
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+#include "mbedtls/private/gcm.h"
+#include "psa/crypto.h"
+#else
 #include "mbedtls/ecdh.h"
 #include "mbedtls/ecp.h"
 #include "mbedtls/gcm.h"
-#include "mbedtls/pk.h"
-#include "mbedtls/x509_crt.h"
-#include "services/util/SesameCrypto.hpp"
+#endif
 
 namespace services
 {
@@ -22,11 +29,15 @@ namespace services
         std::array<uint8_t, 32> SharedSecret(infra::ConstByteRange otherPublicKey) const override;
 
     private:
+#if MBEDTLS_VERSION_MAJOR >= 4
+        mbedtls_svc_key_id_t privateKey = MBEDTLS_SVC_KEY_ID_INIT;
+#else
         hal::SynchronousRandomDataGenerator& randomDataGenerator;
 
         mbedtls_ecp_group group;
         mbedtls_mpi privateKey;
         mbedtls_ecp_point publicKey;
+#endif
     };
 
     class EcSecP256r1DsaSignerMbedTls
@@ -39,10 +50,14 @@ namespace services
         std::pair<std::array<uint8_t, 32>, std::array<uint8_t, 32>> Sign(infra::ConstByteRange data) const override;
 
     private:
+#if MBEDTLS_VERSION_MAJOR >= 4
+        mbedtls_svc_key_id_t privateKey = MBEDTLS_SVC_KEY_ID_INIT;
+#else
         hal::SynchronousRandomDataGenerator& randomDataGenerator;
         mbedtls_ecp_group group;
         mbedtls_mpi privateKey;
         mbedtls_ecdh_context context;
+#endif
     };
 
     class EcSecP256r1DsaVerifierMbedTls
@@ -56,8 +71,12 @@ namespace services
         bool Verify(infra::ConstByteRange data, infra::ConstByteRange r, infra::ConstByteRange s) const override;
 
     private:
+#if MBEDTLS_VERSION_MAJOR >= 4
+        mbedtls_svc_key_id_t publicKey = MBEDTLS_SVC_KEY_ID_INIT;
+#else
         mbedtls_ecp_group group;
         mbedtls_ecp_point publicKey;
+#endif
 
         bool valid = false;
     };

@@ -2,6 +2,7 @@
 #define _AES_H_
 
 #include <stdint.h>
+#include "TinyAesContext.h"
 
 
 // #define the macros below to 1/0 to enable/disable the mode of operation.
@@ -21,6 +22,10 @@
 
 
 #if defined(ECB) && ECB
+
+// Context operations are independent; the legacy ECB/CBC functions share state.
+void AES128_init(AES128_Context* context, const uint8_t* key);
+void AES128_ECB_encrypt_context(const AES128_Context* context, const uint8_t* input, uint8_t* output);
 
 void AES128_ECB_encrypt(uint8_t* input, const uint8_t* key, uint8_t *output);
 void AES128_ECB_decrypt(uint8_t* input, const uint8_t* key, uint8_t *output);

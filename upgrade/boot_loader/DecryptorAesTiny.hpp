@@ -1,6 +1,7 @@
 #ifndef UPGRADE_DECRYPTOR_AES_TINY_HPP
 #define UPGRADE_DECRYPTOR_AES_TINY_HPP
 
+#include "crypto/tiny-aes128/TinyAesContext.h"
 #include "upgrade/boot_loader/Decryptor.hpp"
 
 namespace application
@@ -22,6 +23,7 @@ namespace application
         void IncreaseCounter();
 
     private:
+        AES128_Context context;
         size_t currentStreamBlockOffset = 0;
         std::array<uint8_t, blockLength> currentStreamBlock;
         std::array<uint8_t, blockLength> counter;

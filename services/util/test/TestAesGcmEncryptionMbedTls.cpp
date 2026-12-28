@@ -134,3 +134,13 @@ TEST_F(AesGcmEncryptionMbedTlsTest, non_multiple_of_block_size_round_trips)
     EXPECT_THAT(result, testing::IsTrue());
     EXPECT_THAT(data, testing::ElementsAreArray(original));
 }
+
+#ifndef EMIL_MUTATION_TESTING
+TEST_F(AesGcmEncryptionMbedTlsTest, invalid_key_is_rejected_for_encryption_and_decryption)
+{
+    const std::array<uint8_t, 15> invalidKey{};
+
+    EXPECT_DEATH(encryption.EncryptWithKey(invalidKey), "");
+    EXPECT_DEATH(decryption.DecryptWithKey(invalidKey), "");
+}
+#endif

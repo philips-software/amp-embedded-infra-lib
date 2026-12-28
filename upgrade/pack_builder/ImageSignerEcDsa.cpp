@@ -1,6 +1,21 @@
 #include "upgrade/pack_builder/ImageSignerEcDsa.hpp"
-#include "mbedtls/sha256.h"
+#include "infra/util/ReallyAssert.hpp"
+#include "mbedtls/version.h"
 #include "uECC.h"
+#include <stdexcept>
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+#ifndef MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
+#define MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
+#endif
+#include "mbedtls/private/sha256.h"
+#else
+#include "mbedtls/sha256.h"
+#endif
+
+#if MBEDTLS_VERSION_MAJOR < 3
+#define mbedtls_sha256 mbedtls_sha256_ret
+#endif
 
 namespace application
 {
@@ -32,12 +47,8 @@ namespace application
 
     void ImageSignerEcDsa::CalculateSha256(const std::vector<uint8_t>& image)
     {
-        mbedtls_sha256_context ctx;
-        mbedtls_sha256_init(&ctx);
-        mbedtls_sha256_starts(&ctx, 0);
-        mbedtls_sha256_update(&ctx, image.data(), image.size());
-        mbedtls_sha256_finish(&ctx, hash.data());
-        mbedtls_sha256_free(&ctx);
+        auto result = mbedtls_sha256(image.data(), image.size(), hash.data(), 0);
+        really_assert(result == 0);
     }
 
     void ImageSignerEcDsa::CalculateSignature()

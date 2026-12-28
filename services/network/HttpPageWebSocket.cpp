@@ -1,6 +1,16 @@
 #include "services/network/HttpPageWebSocket.hpp"
-#include "mbedtls/sha1.h"
+#include "infra/util/ReallyAssert.hpp"
+#include "mbedtls/version.h"
 #include "services/network/HttpErrors.hpp"
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+#ifndef MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
+#define MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
+#endif
+#include "mbedtls/private/sha1.h"
+#else
+#include "mbedtls/sha1.h"
+#endif
 
 namespace services
 {
@@ -55,7 +65,8 @@ namespace services
     void HttpPageWebSocket::AddHeaders(HttpResponseHeaderBuilder& builder) const
     {
         std::array<uint8_t, 20> sha1Digest;
-        mbedtls_sha1(reinterpret_cast<const uint8_t*>(webSocketKey.begin()), webSocketKey.size(), sha1Digest.data());
+        auto result = mbedtls_sha1(reinterpret_cast<const uint8_t*>(webSocketKey.begin()), webSocketKey.size(), sha1Digest.data());
+        really_assert_with_msg(result == 0, "mbedtls_sha1 failed: %d", result);
 
         builder.AddHeader("Upgrade", "websocket");
         builder.AddHeader("Connection", "Upgrade");

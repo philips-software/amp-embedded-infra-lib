@@ -53,6 +53,7 @@ target_sources(services.util_test PRIVATE
     $<$<BOOL:${EMIL_INCLUDE_MBEDTLS}>:TestSesameInstantiationSecured.cpp>
     $<$<BOOL:${EMIL_INCLUDE_MBEDTLS}>:TestSesameSecured.cpp>
     TestSesameWindowed.cpp
+    $<$<BOOL:${EMIL_INCLUDE_MBEDTLS}>:TestSha256MbedTls.cpp>
     TestSignalLed.cpp
     TestSleepableFlashSpi.cpp
     TestSleepOnInactivityFlashDecorator.cpp

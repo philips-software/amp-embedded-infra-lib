@@ -1,6 +1,12 @@
 #include "upgrade/pack_builder/ImageAuthenticatorHmac.hpp"
+#include "infra/util/ReallyAssert.hpp"
+#include "mbedtls/version.h"
+
+#if MBEDTLS_VERSION_MAJOR >= 4 && !defined(MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS)
+#define MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
+#endif
+
 #include "mbedtls/md.h"
-#include "mbedtls/sha256.h"
 
 namespace application
 {
@@ -12,13 +18,8 @@ namespace application
     {
         std::vector<uint8_t> mac(32, 0);
 
-        mbedtls_md_context_t ctx;
-        mbedtls_md_init(&ctx);
-        mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
-        mbedtls_md_hmac_starts(&ctx, key.begin(), key.size());
-        mbedtls_md_hmac_update(&ctx, data.data(), data.size());
-        mbedtls_md_hmac_finish(&ctx, mac.data());
-        mbedtls_md_free(&ctx);
+        auto result = mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key.begin(), key.size(), data.data(), data.size(), mac.data());
+        really_assert(result == 0);
 
         return mac;
     }

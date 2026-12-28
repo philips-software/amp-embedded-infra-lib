@@ -126,6 +126,10 @@ if (EMIL_INCLUDE_MBEDTLS OR NOT EMIL_EXTERNAL_MBEDTLS_TARGET STREQUAL "")
         EMIL_USE_MBEDTLS
     )
 
+    target_compile_definitions(services.util PRIVATE
+        EMIL_MBEDTLS_CUSTOM_ENTROPY=$<BOOL:${EMIL_MBEDTLS_CUSTOM_ENTROPY}>
+    )
+
     target_sources(services.util PRIVATE
         AesMbedTls.cpp
         AesMbedTls.hpp

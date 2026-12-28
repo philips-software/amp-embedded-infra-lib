@@ -1,8 +1,14 @@
 #ifndef SERVICES_AES_MBEDTLS_HPP
 #define SERVICES_AES_MBEDTLS_HPP
 
-#include "mbedtls/aes.h"
+#include "mbedtls/version.h"
 #include "services/util/Aes.hpp"
+
+#if MBEDTLS_VERSION_MAJOR >= 4
+#include "mbedtls/private/aes.h"
+#else
+#include "mbedtls/aes.h"
+#endif
 
 namespace services
 {
