@@ -9,9 +9,11 @@ namespace services
 {
     class FlashEcho
         : public flash::Flash
+        , private EchoInitializationObserver
     {
     public:
         FlashEcho(services::Echo& echo, hal::Flash& flash);
+        FlashEcho(services::Echo& echo, EchoInitialization& echoInitialization, hal::Flash& flash);
 
         void Stop(const infra::Function<void()>& onDone);
 
@@ -21,6 +23,10 @@ namespace services
         void EraseSectors(uint32_t sector, uint32_t numberOfSectors) override;
 
     private:
+        // Implementation of EchoInitializationObserver
+        void Reset() override;
+        void Initialized() override;
+
         void PrepareForFlashOperation(const infra::Function<void()>& onFlashOperationDone);
         void FlashOperationDone();
 
@@ -32,6 +38,7 @@ namespace services
 
         bool busyWithFlash = false;
         bool busyWithResponse = false;
+        bool flashOperationAbandoned = false;
         infra::Function<void()> onFlashOperationDone;
         infra::AutoResetFunction<void()> onStopped;
     };
