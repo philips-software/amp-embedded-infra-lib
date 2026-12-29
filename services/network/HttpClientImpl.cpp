@@ -8,15 +8,16 @@
 namespace services
 {
     HttpClientImpl::HttpClientImpl(infra::BoundedConstString hostname)
-        : hostname(hostname)
-        , bodyReaderAccess(infra::emptyFunction)
+        : bodyReaderAccess(infra::emptyFunction)
         , sendingState(std::in_place_type_t<SendingStateRequest>(), *this)
         , nextState(std::in_place_type_t<SendingStateRequest>(), *this)
-    {}
+    {
+        this->hostname.assign(hostname);
+    }
 
     void HttpClientImpl::Retarget(infra::BoundedConstString hostname)
     {
-        this->hostname = hostname;
+        this->hostname.assign(hostname);
         Reset();
         AbortAndDestroy();
     }

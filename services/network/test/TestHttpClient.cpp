@@ -331,6 +331,34 @@ TEST_F(HttpClientTest, Get_request_is_executed)
     EXPECT_EQ("GET /api/thing HTTP/1.1\r\nHost:localhost\r\n\r\n", connection.SentDataAsString());
 }
 
+TEST_F(HttpClientTest, host_header_is_unaffected_by_overwrite_of_factory_hostname_storage)
+{
+    std::array<char, 9> hostnameStorage{ 'l', 'o', 'c', 'a', 'l', 'h', 'o', 's', 't' };
+    EXPECT_CALL(factory, Hostname()).WillRepeatedly(testing::Return(infra::BoundedConstString(hostnameStorage.data(), hostnameStorage.size())));
+
+    Connect();
+    hostnameStorage.fill(static_cast<char>(0xBE));
+    client.Subject().Get("/api/thing");
+
+    ExecuteAllActions();
+
+    EXPECT_THAT(connection.SentDataAsString(), testing::Eq("GET /api/thing HTTP/1.1\r\nHost:localhost\r\n\r\n"));
+}
+
+TEST_F(HttpClientTest, hostname_of_253_bytes_is_sent_unchanged)
+{
+    constexpr std::size_t maxHostnameSize = 253;
+    const std::string hostname(maxHostnameSize, 'h');
+    EXPECT_CALL(factory, Hostname()).WillRepeatedly(testing::Return(infra::BoundedConstString(hostname.data(), hostname.size())));
+
+    Connect();
+    client.Subject().Get("/api/thing");
+
+    ExecuteAllActions();
+
+    EXPECT_THAT(connection.SentDataAsString(), testing::Eq("GET /api/thing HTTP/1.1\r\nHost:" + hostname + "\r\n\r\n"));
+}
+
 TEST_F(HttpClientTest, Get_request_is_executed_with_empty_path)
 {
     Connect();
