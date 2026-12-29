@@ -3,6 +3,16 @@
 #include "gmock/gmock.h"
 #include <gtest/gtest.h>
 
+namespace
+{
+    class EchoPolicyWithPendingRequestMock
+        : public services::EchoPolicy
+    {
+    public:
+        MOCK_METHOD(bool, PendingRequestSend, (services::ServiceProxy & proxy), (const, override));
+    };
+}
+
 class EchoTest
     : public testing::Test
 {
@@ -45,6 +55,14 @@ TEST_F(EchoTest, default_policy_aborts_on_cancel_request_send)
 }
 #endif
 
+TEST_F(EchoTest, default_policy_cancels_request_send_that_is_pending)
+{
+    testing::StrictMock<EchoPolicyWithPendingRequestMock> policy;
+
+    EXPECT_CALL(policy, PendingRequestSend(testing::Ref(serviceProxy))).WillOnce(testing::Return(true));
+    policy.CancelRequestSend(serviceProxy);
+}
+
 TEST_F(EchoTest, cancel_clears_pending_grant_and_notifies_echo)
 {
     EXPECT_CALL(echo, RequestSend(testing::Ref(serviceProxy)));
@@ -85,6 +103,6 @@ TEST_F(EchoTest, cancel_and_retry_request_send_succeeds)
     EXPECT_FALSE(granted);
 
     // Grant it to verify the new callback fires
-    serviceProxy.GrantSend();
+    echo.GrantSendTo(serviceProxy);
     EXPECT_TRUE(granted);
 }

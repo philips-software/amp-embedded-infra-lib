@@ -173,6 +173,7 @@ TEST_F(EchoPolicySymmetricKeyTest, reset_cancels_request_waiting_for_key_establi
     EXPECT_CALL(lower, Reset());
     echo.Reset();
     EXPECT_THAT(serviceProxy.CurrentRequestedSize(), testing::Eq(0));
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
 
     Initialized();
 

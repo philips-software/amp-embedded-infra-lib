@@ -323,23 +323,14 @@ namespace services
         AssertStateIs({ services::GapState::standby });
         switch (caps)
         {
-            case IoCapabilities::display:
-                ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;
-                break;
             case IoCapabilities::displayYesNo:
                 ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_YESNO;
-                break;
-            case IoCapabilities::keyboard:
-                ble_hs_cfg.sm_io_cap = BLE_HS_IO_KEYBOARD_ONLY;
                 break;
             case IoCapabilities::none:
                 ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
                 break;
-            case IoCapabilities::keyboardDisplay:
-                ble_hs_cfg.sm_io_cap = BLE_HS_IO_KEYBOARD_DISPLAY;
-                break;
             default:
-                LOG_AND_ABORT_ENUM(caps);
+                LOG_AND_ABORT("Unsupported IoCapabilities: %d", static_cast<int>(caps));
                 break;
         }
     }

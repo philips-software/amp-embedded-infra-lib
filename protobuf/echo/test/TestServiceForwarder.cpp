@@ -36,7 +36,7 @@ TEST_F(ServiceForwarderAllTest, forward_message)
             EXPECT_CALL(echoTo, RequestSend(testing::_)).WillOnce(testing::Invoke([this, &service, &writer](services::ServiceProxy& serviceProxy)
                 {
                     EXPECT_CALL(echoFrom, ServiceDone());
-                    auto serializer = serviceProxy.GrantSend();
+                    auto serializer = echoTo.GrantSendTo(serviceProxy);
                     EXPECT_FALSE(serializer->Serialize(infra::UnOwnedSharedPtr(writer)));
                 }));
             auto deserializer = service.StartMethod(1, 5, 5, errorPolicy);
@@ -59,7 +59,7 @@ TEST_F(ServiceForwarderAllTest, forward_message_with_limited_readbuffer)
             EXPECT_CALL(echoTo, RequestSend(testing::_)).WillOnce(testing::Invoke([this, &service, &writer](services::ServiceProxy& serviceProxy)
                 {
                     EXPECT_CALL(echoFrom, ServiceDone());
-                    auto serializer = serviceProxy.GrantSend();
+                    auto serializer = echoTo.GrantSendTo(serviceProxy);
                     EXPECT_FALSE(serializer->Serialize(infra::UnOwnedSharedPtr(writer)));
                 }));
             auto deserializer = service.StartMethod(1, 5, 5, errorPolicy);
@@ -98,9 +98,9 @@ TEST_F(ServiceForwarderAllTest, forward_message_with_limited_writebuffer_account
     infra::SharedPtr<services::MethodSerializer> serializer;
 
     EXPECT_CALL(echoTo, RequestSend(testing::_))
-        .WillOnce(testing::Invoke([&writer, &serializer](services::ServiceProxy& serviceProxy)
+        .WillOnce(testing::Invoke([this, &writer, &serializer](services::ServiceProxy& serviceProxy)
             {
-                serializer = serviceProxy.GrantSend();
+                serializer = echoTo.GrantSendTo(serviceProxy);
                 EXPECT_TRUE(serializer->Serialize(infra::UnOwnedSharedPtr(writer)));
             }));
 

@@ -36,6 +36,19 @@ namespace services
         }
     };
 
+    // A MethodSerializer whose Serialize always returns true (partlySent), simulating a
+    // multi-stream send where the grant has already been consumed (onGranted auto-reset to
+    // nullptr) but sendingProxy is still set.
+    class PartlySentSerializer
+        : public MethodSerializer
+    {
+    public:
+        bool Serialize(infra::SharedPtr<infra::StreamWriter>&& writer) override
+        {
+            return true;
+        }
+    };
+
     class EchoPolicyMock
         : public EchoPolicy
     {
@@ -117,19 +130,7 @@ TEST_F(EchoOnStreamsTest, ReleaseReader_with_data_in_buffer)
 
 TEST_F(EchoOnStreamsTest, reset_after_grant_with_partly_sent_does_not_crash)
 {
-    // A MethodSerializer whose Serialize always returns true (partlySent), simulating a
-    // multi-stream send where the grant has already been consumed (onGranted auto-reset to
-    // nullptr) but sendingProxy is still set.
-    struct PartlySentSerializer
-        : services::MethodSerializer
-    {
-        bool Serialize(infra::SharedPtr<infra::StreamWriter>&& writer) override
-        {
-            return true;
-        }
-    };
-
-    infra::SharedPtr<services::MethodSerializer> serializer = infra::MakeSharedOnHeap<PartlySentSerializer>();
+    infra::SharedPtr<services::MethodSerializer> serializer = infra::MakeSharedOnHeap<services::PartlySentSerializer>();
 
     EXPECT_CALL(echo, RequestSendStream(testing::_));
     serviceProxy.RequestSend([this, &serializer]()
@@ -281,4 +282,127 @@ TEST_F(EchoOnStreamsTest, cancel_of_request_deferred_by_policy_while_other_proxy
         }));
     echo.SendStreamAvailable(writer.Emplace(data));
     EXPECT_THAT(data, testing::ElementsAre(1, 26, 0));
+}
+
+TEST_F(EchoOnStreamsTest, request_is_pending_until_granted)
+{
+    services::ServiceStubProxy otherServiceProxy{ echo };
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
+
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            serviceProxy.MethodNoParameter();
+        });
+    otherServiceProxy.RequestSend([&otherServiceProxy]()
+        {
+            otherServiceProxy.MethodNoParameter();
+        });
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsTrue());
+    EXPECT_THAT(otherServiceProxy.PendingRequestSend(), testing::IsTrue());
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    echo.SendStreamAvailable(writer.Emplace(data));
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
+    EXPECT_THAT(otherServiceProxy.PendingRequestSend(), testing::IsTrue());
+}
+
+TEST_F(EchoOnStreamsTest, granted_request_is_not_pending_while_partly_sent)
+{
+    infra::SharedPtr<services::MethodSerializer> serializer = infra::MakeSharedOnHeap<services::PartlySentSerializer>();
+
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this, &serializer]()
+        {
+            serviceProxy.SetSerializer(serializer);
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    echo.SendStreamAvailable(writer.Emplace(data));
+
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
+
+    // End the partly sent request while serviceProxy is alive; the fixture destroys serviceProxy before echo
+    echo.Reset();
+}
+
+TEST_F(EchoOnStreamsTest, request_is_not_pending_while_being_granted)
+{
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
+            serviceProxy.MethodNoParameter();
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    echo.SendStreamAvailable(writer.Emplace(data));
+}
+
+TEST_F(EchoOnStreamsTest, request_made_while_being_granted_is_pending)
+{
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            serviceProxy.MethodNoParameter();
+            serviceProxy.RequestSend([this]()
+                {
+                    serviceProxy.MethodNoParameter();
+                });
+            EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsTrue());
+        });
+
+    EXPECT_CALL(echo, GrantSend(testing::Ref(serviceProxy))).WillOnce(testing::Invoke([this](services::ServiceProxy& proxy)
+        {
+            return echo.InheritedGrantSend(proxy);
+        }));
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    echo.SendStreamAvailable(writer.Emplace(data));
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsTrue());
+}
+
+TEST_F(EchoOnStreamsTest, request_deferred_by_policy_is_pending_until_cancelled)
+{
+    echo.SetPolicy(policy);
+    policy.StartDeferring();
+
+    serviceProxy.RequestSend([this]()
+        {
+            serviceProxy.MethodNoParameter();
+        });
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsTrue());
+
+    serviceProxy.CancelRequestSend();
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
+}
+
+TEST_F(EchoOnStreamsTest, requests_cancelled_by_reset_are_not_pending)
+{
+    services::ServiceStubProxy otherServiceProxy{ echo };
+
+    EXPECT_CALL(echo, RequestSendStream(testing::_));
+    serviceProxy.RequestSend([this]()
+        {
+            serviceProxy.MethodNoParameter();
+        });
+    otherServiceProxy.RequestSend([&otherServiceProxy]()
+        {
+            otherServiceProxy.MethodNoParameter();
+        });
+
+    echo.Reset();
+
+    EXPECT_THAT(serviceProxy.PendingRequestSend(), testing::IsFalse());
+    EXPECT_THAT(otherServiceProxy.PendingRequestSend(), testing::IsFalse());
 }
