@@ -177,7 +177,7 @@ namespace services
         std::optional<HttpHeaderParser> response;
 
     private:
-        infra::BoundedString::WithStorage<253> hostname;
+        infra::BoundedString::WithStorage<254> hostname;
         HttpStatusCode statusCode = HttpStatusCode::OK;
         std::optional<uint32_t> contentLength;
         bool headerParsingDone = false;
